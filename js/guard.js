@@ -148,7 +148,8 @@
         if (res.code === 'VIEW_ONLY') { MP.store.setFlash('社員の画面を見ている間は、この画面は開けません'); MP.go('home.html'); return never; }
         // 保管済みの月（3 年より前）を住所やお気に入りから直接開いた: 読み込み直しても開けないので、ホームへ戻して一言だけ出す
         if (res.code === 'ARCHIVED') { MP.store.setFlash(res.message); MP.go('home.html'); return never; }
-        MP.ui.pageMessage(res.message + '\n画面を読み込み直してください', 'error');
+        // 休暇の決まり（設定）の誤り: 読み込み直しても直らないので、開発者への連絡だけを案内する（サーバーの文にある）
+        MP.ui.pageMessage(res.code === 'LEAVE_RULES' ? res.message : res.message + '\n画面を読み込み直してください', 'error');
         if (MP.report) MP.report.attach(res); // 文を書き換えて出したので、その失敗のボタンをつなぐ
         if (o.onFail) o.onFail(res);
         return never;

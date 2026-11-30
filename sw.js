@@ -10,7 +10,7 @@
  */
 'use strict';
 
-var VERSION = '31'; // web/js/config.js の APP_VERSION と同じ値（tests/web_static_test.js が確かめる）
+var VERSION = '32'; // web/js/config.js の APP_VERSION と同じ値（tests/web_static_test.js が確かめる）
 var PREFIX = 'portal-v';
 var CACHE = PREFIX + VERSION;
 var PAGE_PATH = /(?:\.html|\/)$/;
@@ -25,26 +25,26 @@ var PRECACHE = [
   './', 'admin_bulk.html', 'admin_calendars.html', 'admin_changes.html', 'admin_closing.html', 'admin_departments.html', 'admin_devices.html',
   'admin_employee_calendar.html', 'admin_employees.html', 'admin_export.html', 'admin_legal.html', 'admin_task_export.html', 'devices.html',
   'home.html', 'index.html', 'invite.html', 'login.html', 'manager.html', 'my_numbers.html', 'password.html', 'register.html', 'report.html', 'report_grid.html',
-  'share.html', 'share_view.html', 'task_recurring.html', 'task_requests.html', 'tasks.html', 'css/style.css?v=31', 'gen/calc_calendar.js?v=31',
-  'gen/calc_report.js?v=31', 'gen/calc_task.js?v=31', 'gen/calc_worktime.js?v=31', 'icons/apple-touch-icon.png', 'icons/favicon-32.png',
-  'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'img/logo.png', 'js/api.js?v=31', 'js/boot.js?v=31', 'js/bulk.js?v=31',
-  'js/bulk_book.js?v=31', 'js/calendar_import.js?v=31', 'js/calendar_view.js?v=31', 'js/config.js?v=31', 'js/export_book.js?v=31',
-  'js/export_layout.js?v=31', 'js/grid.js?v=31', 'js/grid_core.js?v=31', 'js/guard.js?v=31', 'js/page_admin_bulk.js?v=31',
-  'js/page_admin_calendars.js?v=31', 'js/page_admin_changes.js?v=31', 'js/page_admin_closing.js?v=31', 'js/page_admin_departments.js?v=31',
-  'js/page_admin_devices.js?v=31', 'js/page_admin_employee_calendar.js?v=31', 'js/page_admin_employees.js?v=31', 'js/page_admin_export.js?v=31',
-  'js/page_admin_legal.js?v=31', 'js/page_admin_task_export.js?v=31', 'js/page_devices.js?v=31', 'js/page_home.js?v=31', 'js/page_index.js?v=31',
-  'js/page_invite.js?v=31', 'js/page_login.js?v=31', 'js/page_manager.js?v=31', 'js/page_my_numbers.js?v=31', 'js/page_password.js?v=31', 'js/page_register.js?v=31',
-  'js/page_report.js?v=31', 'js/page_report_grid.js?v=31', 'js/page_share.js?v=31', 'js/page_share_view.js?v=31', 'js/page_task_recurring.js?v=31',
-  'js/page_task_requests.js?v=31', 'js/page_tasks.js?v=31', 'js/remind.js?v=31', 'js/report.js?v=31', 'js/report_text.js?v=31', 'js/store.js?v=31',
-  'js/sw_register.js?v=31', 'js/task_dialogs.js?v=31', 'js/task_export_layout.js?v=31', 'js/task_import.js?v=31', 'js/task_item.js?v=31',
-  'js/task_optimistic.js?v=31', 'js/task_view.js?v=31', 'js/ui.js?v=31', 'manifest.json', 'vendor/exceljs-4.4.0.min.js?v=31',
-  'admin_pay.html', 'gen/calc_pay.js?v=31', 'js/page_admin_pay.js?v=31',
+  'share.html', 'share_view.html', 'task_recurring.html', 'task_requests.html', 'tasks.html', 'css/style.css?v=32', 'gen/calc_calendar.js?v=32',
+  'gen/calc_report.js?v=32', 'gen/calc_task.js?v=32', 'gen/calc_worktime.js?v=32', 'icons/apple-touch-icon.png', 'icons/favicon-32.png',
+  'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'img/logo.png', 'js/api.js?v=32', 'js/boot.js?v=32', 'js/bulk.js?v=32',
+  'js/bulk_book.js?v=32', 'js/calendar_import.js?v=32', 'js/calendar_view.js?v=32', 'js/config.js?v=32', 'js/export_book.js?v=32',
+  'js/export_layout.js?v=32', 'js/grid.js?v=32', 'js/grid_core.js?v=32', 'js/guard.js?v=32', 'js/page_admin_bulk.js?v=32',
+  'js/page_admin_calendars.js?v=32', 'js/page_admin_changes.js?v=32', 'js/page_admin_closing.js?v=32', 'js/page_admin_departments.js?v=32',
+  'js/page_admin_devices.js?v=32', 'js/page_admin_employee_calendar.js?v=32', 'js/page_admin_employees.js?v=32', 'js/page_admin_export.js?v=32',
+  'js/page_admin_legal.js?v=32', 'js/page_admin_task_export.js?v=32', 'js/page_devices.js?v=32', 'js/page_home.js?v=32', 'js/page_index.js?v=32',
+  'js/page_invite.js?v=32', 'js/page_login.js?v=32', 'js/page_manager.js?v=32', 'js/page_my_numbers.js?v=32', 'js/page_password.js?v=32', 'js/page_register.js?v=32',
+  'js/page_report.js?v=32', 'js/page_report_grid.js?v=32', 'js/page_share.js?v=32', 'js/page_share_view.js?v=32', 'js/page_task_recurring.js?v=32',
+  'js/page_task_requests.js?v=32', 'js/page_tasks.js?v=32', 'js/remind.js?v=32', 'js/report.js?v=32', 'js/report_text.js?v=32', 'js/store.js?v=32',
+  'js/sw_register.js?v=32', 'js/task_dialogs.js?v=32', 'js/task_export_layout.js?v=32', 'js/task_import.js?v=32', 'js/task_item.js?v=32',
+  'js/task_optimistic.js?v=32', 'js/task_view.js?v=32', 'js/ui.js?v=32', 'manifest.json', 'vendor/exceljs-4.4.0.min.js?v=32',
+  'admin_pay.html', 'gen/calc_pay.js?v=32', 'js/page_admin_pay.js?v=32',
   'board.html', 'form.html', 'safety.html', 'admin_board.html', 'admin_links.html', 'admin_forms.html', 'admin_form_edit.html', 'admin_form_result.html', 'admin_safety.html',
-  'gen/calc_form.js?v=31', 'js/portal_text.js?v=31', 'js/safety_pending.js?v=31', 'js/form_excel.js?v=31', 'js/page_board.js?v=31', 'js/page_form.js?v=31', 'js/page_safety.js?v=31',
-  'js/page_admin_board.js?v=31', 'js/page_admin_links.js?v=31', 'js/page_admin_forms.js?v=31', 'js/page_admin_form_edit.js?v=31', 'js/page_admin_form_result.js?v=31',
-  'js/page_admin_safety.js?v=31',
-  'leave.html', 'admin_leave.html', 'admin_leave_start.html', 'js/leave_view.js?v=31', 'js/page_leave.js?v=31', 'js/page_admin_leave.js?v=31',
-  'js/page_admin_leave_start.js?v=31', 'gen/calc_leave.js?v=31',
+  'gen/calc_form.js?v=32', 'js/portal_text.js?v=32', 'js/safety_pending.js?v=32', 'js/form_excel.js?v=32', 'js/page_board.js?v=32', 'js/page_form.js?v=32', 'js/page_safety.js?v=32',
+  'js/page_admin_board.js?v=32', 'js/page_admin_links.js?v=32', 'js/page_admin_forms.js?v=32', 'js/page_admin_form_edit.js?v=32', 'js/page_admin_form_result.js?v=32',
+  'js/page_admin_safety.js?v=32',
+  'leave.html', 'admin_leave.html', 'admin_leave_start.html', 'js/leave_view.js?v=32', 'js/page_leave.js?v=32', 'js/page_admin_leave.js?v=32',
+  'js/page_admin_leave_start.js?v=32', 'gen/calc_leave.js?v=32', 'js/leave_start_book.js?v=32', 'js/leave_start_import.js?v=32',
 ];
 
 function noop() {}

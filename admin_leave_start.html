@@ -10,19 +10,23 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" href="icons/favicon-32.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="css/style.css?v=31">
-<script src="js/boot.js?v=31" defer></script>
-<script src="js/sw_register.js?v=31" defer></script>
-<script src="js/config.js?v=31" defer></script>
-<script src="js/store.js?v=31" defer></script>
-<script src="js/ui.js?v=31" defer></script>
-<script src="js/api.js?v=31" defer></script>
-<script src="js/report.js?v=31" defer></script>
-<script src="js/guard.js?v=31" defer></script>
-<script src="gen/calc_task.js?v=31" defer></script>
-<script src="js/remind.js?v=31" defer></script>
-<script src="js/leave_view.js?v=31" defer></script>
-<script src="js/page_admin_leave_start.js?v=31" defer></script>
+<link rel="stylesheet" href="css/style.css?v=32">
+<script src="js/boot.js?v=32" defer></script>
+<script src="js/sw_register.js?v=32" defer></script>
+<script src="js/config.js?v=32" defer></script>
+<script src="js/store.js?v=32" defer></script>
+<script src="js/ui.js?v=32" defer></script>
+<script src="js/api.js?v=32" defer></script>
+<script src="js/report.js?v=32" defer></script>
+<script src="js/guard.js?v=32" defer></script>
+<script src="gen/calc_task.js?v=32" defer></script>
+<script src="js/remind.js?v=32" defer></script>
+<script src="js/leave_view.js?v=32" defer></script>
+<script src="vendor/exceljs-4.4.0.min.js?v=32" defer></script>
+<script src="js/bulk_book.js?v=32" defer></script>
+<script src="js/leave_start_book.js?v=32" defer></script>
+<script src="js/leave_start_import.js?v=32" defer></script>
+<script src="js/page_admin_leave_start.js?v=32" defer></script>
 </head>
 <body hidden>
 <header id="topbar" class="topbar" hidden></header>
@@ -33,9 +37,30 @@
   <h1>休暇の使い始め</h1>
   <p class="sub">社員ごとに「使い始める日（起点）」「今ある有給（付与された日ごとの残り）」「今の振替の残り（マイナスも可）」を入れます。起点が入るまで、その人は申請できません。入れた後も、直す・取り消すことができ、修正履歴に残ります。</p>
   <p id="sheets-bad" class="msg error" hidden>休暇の表を用意できませんでした。管理者に連絡してください。</p>
+  <section id="ls-book" class="subbox" hidden>
+    <h2>Excel で書き出す・読み込む</h2>
+    <p class="sub">今の管理表の数字（有給・振替の時間）を貼り付けて、まとめて入れられます。書き出す → Excel に書き足す → 読み込む → 下見を確かめて取り込む、の順です。今ある有給が 2 つ以上ある人・振替の調整・看護介護は、下の社員ごとの欄で入れてください。</p>
+    <p id="ls-blocked" class="msg warn" hidden></p>
+    <div class="item-actions"><button id="ls-export" type="button" class="btn">Excel に書き出す</button></div>
+    <p id="ls-exported" class="sub" hidden></p>
+    <label class="field" id="ls-file-field"><span>書き足したファイルを選ぶ（.xlsx）</span><input id="ls-file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" disabled></label>
+    <p id="ls-file-status" class="sub" hidden></p>
+    <div id="ls-preview" hidden>
+      <h3>下見（まだ入っていません）</h3>
+      <p id="ls-counts" class="sub"></p>
+      <ul id="ls-rows" class="list"></ul>
+      <div class="item-actions"><button id="ls-import" type="button" class="btn primary" disabled>取り込む</button></div>
+    </div>
+    <div id="ls-result" hidden>
+      <h3>取り込みの結果</h3>
+      <p id="ls-progress" class="sub"></p>
+      <ul id="ls-result-list" class="list"></ul>
+    </div>
+  </section>
   <ul id="people" class="list"></ul>
   <a class="btn block" href="admin_leave.html">休暇の管理へ</a>
   <a class="btn block" href="home.html">ホームへ戻る</a>
+  <p id="app-version" class="sub" hidden></p>
 </div>
 </main>
 </body>

@@ -15,12 +15,19 @@
       var p = first ? MP.guard.enter({ admin: true, load: { action: 'leave.admin.overview', args: { prepare: true } } })
         : MP.api.call('leave.admin.overview', {}).then(function (res) { return { res: res }; });
       return p.then(function (r) {
-        if (!r.res.ok) { ui.pageMessage(r.res.message, 'error'); return; }
+        if (!r.res.ok) { ui.pageMessage(r.res.message, 'error'); return false; }
         data = r.res.data;
         ui.$('view').hidden = false;
         ui.$('sheets-bad').hidden = data.sheetsOk !== false;
-        if (data.sheetsOk === false) { ui.clear(ui.$('people')); return; }
+        if (data.sheetsOk === false) { ui.clear(ui.$('people')); return false; }
         render();
+        if (first) {
+          // 画面の版（公開の後に読み込み直したかを確かめる。計画 stage2-leave-start-excel-plan.md 第6章）
+          ui.$('app-version').textContent = '画面の版 ' + MP.config.APP_VERSION;
+          ui.$('app-version').hidden = false;
+          MP.leaveStartImport.setup({ me: r.me, data: function () { return data; }, reload: function () { return load(false); } });
+        }
+        return true;
       });
     }
 
@@ -52,12 +59,17 @@
       var furSign = ui.el('select', { 'aria-label': '振替の残りの向き' }, [ui.el('option', { value: '1', text: 'プラス' }), ui.el('option', { value: '-1', text: 'マイナス（前借り）' })]);
       var f0 = prof ? prof.initialFurikae : 0;
       furSign.value = f0 < 0 ? '-1' : '1';
-      var furH = input('number', Math.floor(Math.abs(f0) / 60), '振替の残り（時間）', { min: '0', max: '999', class: 'leave-days' });
-      var furM = ui.el('select', { 'aria-label': '振替の残り（分）' }, [ui.el('option', { value: '0', text: '0分' }), ui.el('option', { value: '30', text: '30分' })]);
-      furM.value = String(Math.abs(f0) % 60 >= 30 ? 30 : 0);
+      var furH = input('number', Math.floor(Math.abs(f0) / 60), '振替の残り（時間）', { min: '0', step: '1', class: 'leave-days' }); // 上限はサーバー（±100,000 分）に任せる（取り込んだ大きな値も直せるように）
+      // 分は 0〜59 の数（Excel の取り込みで 1 分単位の値が入るので、今の値をそのまま出して、そのまま送る。計画 stage2-leave-start-excel-plan.md 2-5）
+      var furM = input('number', Math.abs(f0) % 60, '振替の残り（分）', { min: '0', max: '59', step: '1', class: 'leave-days' });
       var note = input('text', prof ? prof.note : '', 'メモ', { maxlength: '30' });
       var saveBtn = ui.el('button', { type: 'button', class: 'btn primary', text: prof ? '起点・振替を直す' : '起点・振替を保存', on: { click: function () {
-        var minutes = Number(furSign.value) * (Number(furH.value || 0) * 60 + Number(furM.value));
+        var hh = Number(furH.value || 0), mm = Number(furM.value || 0);
+        if (!(Math.floor(hh) === hh && hh >= 0) || !(Math.floor(mm) === mm && mm >= 0 && mm <= 59)) {
+          ui.pageMessage('振替の残りの時間は 0 以上、分は 0〜59 の整数で入れてください', 'error');
+          return;
+        }
+        var minutes = Number(furSign.value) * (hh * 60 + mm);
         ui.run(function () {
           return send('leave.admin.profile.save', { employeeId: p.employeeId, baseVersion: prof ? prof.recordVersion : 0, startDate: start.value, initialFurikae: minutes, note: note.value.trim() }, p.name + 'の起点と振替を保存しました');
         });
@@ -76,13 +88,20 @@
       var gDate = input('date', '', '付与日');
       var gOrig = input('number', '', '元の日数（分かれば）', { min: '0', max: '40', class: 'leave-days' });
       var gDays = input('number', '0', '残りの日数', { min: '0', max: '40', class: 'leave-days' });
-      var gHours = ui.el('select', { 'aria-label': '残りの時間' });
-      for (var m = 0; m < 480; m += 30) gHours.appendChild(ui.el('option', { value: String(m), text: LV.hm(m) }));
+      // 残りの時間は 時間・分 の数（1 分単位。Excel の取り込みで 1 分単位の値が入るので、取り消して入れ直すときも同じ値にできるように。計画 stage2-leave-start-excel-plan.md 2-5）。
+      // 1 日の所定より短いことはサーバーが確かめる
+      var gH = input('number', '0', '残りの時間（時間）', { min: '0', max: '23', step: '1', class: 'leave-days' });
+      var gM = input('number', '0', '残りの時間（分）', { min: '0', max: '59', step: '1', class: 'leave-days' });
       var gNote = input('text', '', '理由（例 紙の記録）', { maxlength: '30' });
       var addInit = ui.el('button', { type: 'button', class: 'btn', text: '今ある有給を足す', disabled: !prof, on: { click: function () {
+        var rh = Number(gH.value || 0), rm = Number(gM.value || 0);
+        if (!(Math.floor(rh) === rh && rh >= 0 && rh <= 23) || !(Math.floor(rm) === rm && rm >= 0 && rm <= 59)) {
+          ui.pageMessage('残りの時間は、時間 0〜23・分 0〜59 の整数で入れてください', 'error');
+          return;
+        }
         ui.run(function () {
           return send('leave.admin.grant.save', { mode: 'initial', employeeId: p.employeeId, grantId: null, date: gDate.value, origDays: gOrig.value === '' ? null : Number(gOrig.value),
-            remainDays: Number(gDays.value || 0), remainMinutes: Number(gHours.value), reason: gNote.value.trim() }, '今ある有給を足しました');
+            remainDays: Number(gDays.value || 0), remainMinutes: rh * 60 + rm, reason: gNote.value.trim() }, '今ある有給を足しました');
         });
       } } });
       // 振替の調整
@@ -126,7 +145,7 @@
         ui.el('div', { class: 'item-actions' }, [saveBtn]),
         ui.el('h3', { text: '今ある有給（付与された日ごと）' }),
         initial.length ? initList : ui.el('p', { class: 'sub', text: prof ? 'まだ入れていません' : '先に使い始める日を保存してください' }),
-        ui.el('div', { class: 'row' }, [field('付与日', gDate), field('元の日数', gOrig), field('残りの日数', gDays), field('残りの時間', gHours)]),
+        ui.el('div', { class: 'row' }, [field('付与日', gDate), field('元の日数', gOrig), field('残りの日数', gDays), field('残りの時間', gH), field('分', gM)]),
         field('理由', gNote),
         ui.el('div', { class: 'item-actions' }, [addInit]),
         ui.el('h3', { text: '振替の調整' }),

@@ -20,7 +20,8 @@ var CalcLeave = (function () {
   'use strict';
 
   /** このファイルの計算の版。中身を変えたら上げる（控えの照合値に入る） */
-  var VERSION = 2; // 2: 夜勤の次の日の休み（cross）を自動の埋めに反映・前借りの上限を確定した付与の日数で（2026-11-19）
+  var VERSION = 3; // 2: 夜勤の次の日の休み（cross）を自動の埋めに反映・前借りの上限を確定した付与の日数で（2026-11-19）
+  //                 3: 付与の起点を GRANT_BASE で選ぶ（入社日そのもの）・最初の年度の始まりは付与の起点と使い始める日の早いほう（2026-11-30）
 
   /** 単位（シートの値は UNIT_LABEL） */
   var UNITS = ['day', 'half', 'hour'];
@@ -66,10 +67,19 @@ var CalcLeave = (function () {
     return dateOf(Math.round(Date.UTC(y, m, Math.min(d, last)) / 86400000));
   }
 
-  /** 入社月の初日（月の途中の入社は、入社月の初日に入社したものとみなす。仕様書 第6章） */
-  function baseDate(hireDate) {
+  /** 付与の起点の決め方（RULES.LEAVE.GRANT_BASE。計画 docs/plans/stage2-grant-base-hiredate-plan.md） */
+  var GRANT_BASES = ['HIRE_DATE', 'MONTH_START'];
+
+  /**
+   * 付与の起点。HIRE_DATE = 入社日そのもの（2026-11-30 ユーザー回答。会社の運用）／
+   * MONTH_START = 入社月の初日（就業規則 第22条第1項の文「月の途中の入社は入社月の初日に入社したものとみなす」）。
+   * 決まりの形が違えば BAD_RULES（黙って片方にしない）。入社日が日付でなければ null
+   */
+  function baseDate(hireDate, rules) {
+    var gb = rules && rules.LEAVE ? rules.LEAVE.GRANT_BASE : undefined;
+    if (GRANT_BASES.indexOf(gb) < 0) throw calcError_('BAD_RULES', '休暇の決まりの形が違います: GRANT_BASE');
     if (dayNumber(hireDate) === null) return null;
-    return String(hireDate).slice(0, 8) + '01';
+    return gb === 'MONTH_START' ? String(hireDate).slice(0, 8) + '01' : String(hireDate);
   }
 
   // ---------------------------------------------------------------- 決まりの形
@@ -92,6 +102,7 @@ var CalcLeave = (function () {
     if (typeof L.LUNCH_EXCLUDE !== 'boolean') bad('LUNCH_EXCLUDE');
     if (!Array.isArray(L.ORDER) || L.ORDER.join(',') !== 'PAID,FURIKAE,ABSENT') bad('ORDER');
     if (typeof L.AUTO_FILL !== 'boolean') bad('AUTO_FILL');
+    if (GRANT_BASES.indexOf(L.GRANT_BASE) < 0) bad('GRANT_BASE');
     if (!L.FIVE_DAY || !isWhole_(L.FIVE_DAY.MIN_GRANT_DAYS) || !isWhole_(L.FIVE_DAY.NEED_DAYS) || !isWhole_(L.FIVE_DAY.WITHIN_MONTHS) || typeof L.FIVE_DAY.COUNT_HOURLY !== 'boolean') bad('FIVE_DAY');
     if (typeof L.ATTENDANCE_RATIO !== 'number' || !(L.ATTENDANCE_RATIO > 0 && L.ATTENDANCE_RATIO <= 1)) bad('ATTENDANCE_RATIO');
     // 看護・介護の枠は日数（1 日の分は年度の初めの日の所定。第18章）。前の形（MINUTES・PAID_MINUTES）が混ざっていたら通さない
@@ -105,11 +116,11 @@ var CalcLeave = (function () {
   // ---------------------------------------------------------------- 付与の表
 
   /**
-   * 付与の日・回・日数の並び（入社月の初日が起点。表の最後の後は GRANT_EVERY_MONTHS ごとに最後の日数）。
+   * 付与の日・回・日数の並び（付与の起点〔baseDate。GRANT_BASE〕から数える。毎回起点から月を足すので、月末の切り詰めは次に持ち越さない。表の最後の後は GRANT_EVERY_MONTHS ごとに最後の日数）。
    * untilDate までの分（その日を含む）。入社日が日付でなければ空
    */
   function grantSchedule(hireDate, untilDate, rules) {
-    var base = baseDate(hireDate);
+    var base = baseDate(hireDate, rules);
     if (!base || dayNumber(untilDate) === null) return [];
     var L = rules.LEAVE;
     var out = [];
@@ -179,7 +190,7 @@ var CalcLeave = (function () {
     return { dayMin: dm, paid: C.PAID_DAYS * dm, total: C.DAYS * dm };
   }
 
-  /** 看護・介護の年度・時間の休みの上限の 1 年の初め（その日以前で一番新しい付与の日。無ければ入社月の初日。Q17・Q20） */
+  /** 看護・介護の年度・時間の休みの上限の 1 年の初め（その日以前で一番新しい付与の日。無ければ付与の起点と使い始める日の早いほう〔replay の base〕。Q17・Q20） */
   function yearStartOf(schedule, base, date) {
     var start = base;
     (schedule || []).forEach(function (s) { if (s.date <= date) start = s.date; });
@@ -256,7 +267,10 @@ var CalcLeave = (function () {
     var L = rules.LEAVE;
     var start = input.startDate, last = input.lastDate;
     if (dayNumber(start) === null || dayNumber(last) === null) throw calcError_('BAD_INPUT', '起点か最後の日の形が違います');
-    var base = baseDate(input.hireDate) || start;
+    // 最初の年度の始まり（時間の休みの年の上限・看護介護の 1 回目の付与の前）は、付与の起点と使い始める日の早いほう。
+    // 入社日を後から入れた・後ろにずらしたときも、使い始める日からの休みが数えから漏れない（計画 stage2-grant-base-hiredate-plan.md 第1章）
+    var hb = baseDate(input.hireDate, rules);
+    var base = hb && hb < start ? hb : start;
     var schedule = input.schedule || [];
     var dayMins = input.dayMins || [];
     var f = isWhole_(input.initialFurikae) ? input.initialFurikae : 0;
@@ -559,7 +573,7 @@ var CalcLeave = (function () {
   }
 
   /**
-   * 出勤率（第5章）: 期間 = 前の付与日（1 回目は入社月の初日）〜付与日の前日。全労働日 = 会社用の所定がある日、
+   * 出勤率（第5章）: 期間 = 前の付与日（1 回目は付与の起点〔baseDate〕）〜付与日の前日。全労働日 = 会社用の所定がある日、
    * 出勤 = 日報の勤務がある日 ＋ 1日・半日の休みで有給に振り分けられた分がある日。起点より前を含む期間は insufficient
    */
   function attendance(input, result, grantDate, prevDate) {

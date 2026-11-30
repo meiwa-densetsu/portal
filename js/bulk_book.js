@@ -11,6 +11,7 @@
  *   MP.bulkBook.cellText(値)         … セルの値 → { text } か { error }。式は結果があっても誤り
  *   MP.bulkBook.zipSummary(バイト列) … 開く前の下見（ZIP の目次だけを読む）→ { entries, unzippedBytes } か { error }
  *   MP.bulkBook.read(ExcelJS, バイト列) … Promise → { departments: 行, employees: 行 } か { error }。行は [{ line, cells, errors }]（失敗しても reject しない）
+ *   MP.bulkBook.readTable(ExcelJS, バイト列, シートの一覧) … read と同じ道で、決まったシートを読む（休暇の使い始めの取り込みでも使う）
  *
  * data は master.admin.list の答え。値はすべて文字で書く（式にしない）。読むときも、式の結果は使わない
  */
@@ -755,7 +756,7 @@
   // ---------------------------------------------------------------- 読む（ExcelJS）
 
   /** 1枚のシート → { rows: [{ line, cells, errors }] } か { error }。すべてのセルが空の行は飛ばす */
-  function readSheet(ws, name, textOnly) {
+  function readSheet(ws, name, textOnly, withColErrors) {
     // 行の数を先に見る（列の数は全部の行を回って数えるので、行の番号が大きいと時間がかかる。Codex 3 回目 medium）
     var rowCount = ws.rowCount;
     if (rowCount > BULK_BOOK.ROWS_MAX) return { error: '「' + name + '」のシートの行が多すぎます（' + BULK_BOOK.ROWS_MAX + ' 行まで）' };
@@ -763,9 +764,11 @@
     if (colCount > BULK_BOOK.COLS_MAX) return { error: '「' + name + '」のシートの列が多すぎます（' + BULK_BOOK.COLS_MAX + ' 列まで）' };
     var out = [];
     var heads = null; // 見出しの行の文字（誤りの文に列の名前を添える）
+    // cellErrors … 列ごとに分かる形の誤り [{ col: 列の番号（1 から）, message }]。withColErrors のときだけ行に付ける（休暇の使い始めの取り込みで、列ごとに扱いを変えるため。
+    // まとめて登録の行の形は今までどおり）
     for (var r = 1; r <= rowCount; r++) {
       var row = ws.getRow(r);
-      var cells = [], errors = [], any = false;
+      var cells = [], errors = [], cellErrors = [], any = false;
       for (var c = 1; c <= colCount; c++) {
         var cell = row.getCell(c);
         // 結合したセルは、先頭だけに値があるものとして読む（ほかは空）
@@ -776,6 +779,7 @@
         if (t.error) {
           var head = heads && heads[c - 1] ? '（' + heads[c - 1] + '）' : '';
           errors.push(colLetter(c) + ' 列' + head + ': ' + t.error);
+          cellErrors.push({ col: c, message: t.error });
           cells.push('');
         } else {
           cells.push(t.text);
@@ -784,7 +788,9 @@
       }
       if (!any && !errors.length) continue;
       if (!heads) heads = cells.map(function (x) { return x.trim(); });
-      out.push({ line: r, cells: cells, errors: errors });
+      var item = { line: r, cells: cells, errors: errors };
+      if (withColErrors) item.cellErrors = cellErrors;
+      out.push(item);
     }
     return { rows: out };
   }
@@ -794,6 +800,18 @@
    * 失敗はすべて { error } で返す（reject しない）
    */
   function read(ExcelJS, buf) {
+    return readTable(ExcelJS, buf, [{ name: SHEET.DEPT, key: 'departments' }, { name: SHEET.EMP, key: 'employees', textOnly: TEXT_ONLY }]).then(function (out) {
+      if (!out.error && out.employees.length) out.employees[0].cells = out.employees[0].cells.map(toInner);
+      return out;
+    });
+  }
+
+  /**
+   * ファイルを読む（まとめて登録と同じ道: 大きさ → 開く前の下見 → ExcelJS で開く → シートごとに行の配列）。
+   * sheets: [{ name: シートの名前, key: 答えの名前, textOnly: 数を誤りにする見出しの一覧（省略可）, colErrors: 列ごとの誤りも付けるか（省略可） }]。
+   * 返り値（Promise）: { [key]: [{ line, cells, errors, cellErrors（colErrors のときだけ） }] } か { error }（reject しない）。見出しの確かめは呼ぶ側で行う
+   */
+  function readTable(ExcelJS, buf, sheets) {
     return Promise.resolve().then(function () {
       var b = bytesOf(buf);
       if (!b) return { error: ERR_NOT_XLSX };
@@ -802,25 +820,23 @@
       var copy = b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
       return precheck(copy).then(function (z) {
         if (z.error) return { error: z.error };
-        return loadBook(ExcelJS, copy);
+        return loadBook(ExcelJS, copy, sheets);
       });
     }).then(null, function () { return { error: ERR_NOT_XLSX }; });
   }
 
-  /** 下見を通ったファイルを ExcelJS で開き、「部署」「社員」の2枚だけを行の配列にする */
-  function loadBook(ExcelJS, copy) {
+  /** 下見を通ったファイルを ExcelJS で開き、決まったシートだけを行の配列にする */
+  function loadBook(ExcelJS, copy, sheets) {
     var wb = new ExcelJS.Workbook();
     return wb.xlsx.load(copy).then(function () {
       var out = {};
-      var want = [[SHEET.DEPT, 'departments'], [SHEET.EMP, 'employees']];
-      for (var i = 0; i < want.length; i++) {
-        var ws = wb.getWorksheet(want[i][0]);
-        if (!ws) return { error: '「' + want[i][0] + '」のシートがありません（書き出したファイルを使ってください）' };
-        var s = readSheet(ws, want[i][0], want[i][0] === SHEET.EMP ? TEXT_ONLY : null);
+      for (var i = 0; i < sheets.length; i++) {
+        var ws = wb.getWorksheet(sheets[i].name);
+        if (!ws) return { error: '「' + sheets[i].name + '」のシートがありません（書き出したファイルを使ってください）' };
+        var s = readSheet(ws, sheets[i].name, sheets[i].textOnly || null, !!sheets[i].colErrors);
         if (s.error) return { error: s.error };
-        out[want[i][1]] = s.rows;
+        out[sheets[i].key] = s.rows;
       }
-      if (out.employees.length) out.employees[0].cells = out.employees[0].cells.map(toInner);
       return out;
     });
   }
@@ -829,7 +845,7 @@
     BULK_BOOK: BULK_BOOK, SHEET: SHEET, EMP_BOOK_HEADERS: EMP_BOOK_HEADERS, DEPT_BOOK_HEADERS: DEPT_BOOK_HEADERS,
     EMP_BOOK_PAY: EMP_BOOK_PAY, TEXT_ONLY: TEXT_ONLY, ERR_NUMBER_CELL: ERR_NUMBER_CELL, empBookHeaders: empBookHeaders,
     STRICT_LISTS: STRICT_LISTS, toInner: toInner, colLetter: colLetter, sheetsOf: sheetsOf, fileName: fileName, build: build, toBlob: toBlob,
-    cellText: cellText, zipSummary: zipSummary, precheck: precheck, rangeArea: rangeArea, countNames: countNames, read: read,
+    cellText: cellText, zipSummary: zipSummary, precheck: precheck, rangeArea: rangeArea, countNames: countNames, read: read, readTable: readTable,
   };
   if (root) { root.MP = root.MP || {}; root.MP.bulkBook = api; }
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

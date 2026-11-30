@@ -91,7 +91,8 @@
     }
 
     function confirmGrant(p, c, choice, days, reason) {
-      var args = { mode: 'confirm', employeeId: p.employeeId, no: c.no, choice: choice, reason: reason };
+      // date: 画面で見せた候補の日。サーバーが今の候補の日と照らし合わせる（付与日の数え方が変わった後の古い画面で、違う日に確定しないため）
+      var args = { mode: 'confirm', employeeId: p.employeeId, no: c.no, date: c.date, choice: choice, reason: reason };
       if (choice === 'edit') args.days = days;
       // まず下見（締めた期間の変化を見せる）
       return MP.api.call('leave.admin.grant.save', Object.assign({ dryRun: true }, args)).then(function (res) {
