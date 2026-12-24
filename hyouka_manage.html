@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; manifest-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>評価の管理｜名和電設ポータル</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="css/style.css?v=33">
+<link rel="stylesheet" href="css/hyouka.css?v=33">
+<script src="js/boot.js?v=33" defer></script>
+<script src="js/sw_register.js?v=33" defer></script>
+<script src="js/config.js?v=33" defer></script>
+<script src="js/store.js?v=33" defer></script>
+<script src="js/ui.js?v=33" defer></script>
+<script src="js/api.js?v=33" defer></script>
+<script src="js/report.js?v=33" defer></script>
+<script src="js/guard.js?v=33" defer></script>
+<script src="gen/calc_task.js?v=33" defer></script>
+<script src="js/remind.js?v=33" defer></script>
+<script src="js/hyouka_view.js?v=33" defer></script>
+<script src="js/page_hyouka_manage.js?v=33" defer></script>
+</head>
+<body hidden>
+<header id="topbar" class="topbar" hidden></header>
+<main class="wrap">
+<div id="msg" class="msg error" role="alert" hidden></div>
+<div id="hyouka-page" hidden>
+  <h1>評価の管理</h1>
+  <div id="hyouka-setup-done" class="card" hidden>
+    <h2>準備しました</h2>
+    <p id="hyouka-setup-text"></p>
+    <p class="sub">評価用のスプレッドシートの「評価_評価対象者」で、評価の管理者の「評価の権限」に「管理」と入れてから、この画面を開き直してください。社員にはまだ表示していません。</p>
+    <div class="menu"><a class="btn primary" href="hyouka_manage.html">この画面を開き直す</a><a class="btn" href="home.html">ホームへ</a></div>
+  </div>
+  <div id="hyouka-main">
+  <div class="card">
+    <h2>社員への表示</h2>
+    <p id="hyouka-show-state"></p>
+    <button type="button" id="hyouka-show-toggle" class="btn block"></button>
+    <button type="button" id="hyouka-show-retry" class="btn block primary" hidden>ホームへの反映をやり直す</button>
+  </div>
+  <div id="hyouka-notes"></div>
+  <div class="menu"><button type="button" id="hyouka-reload" class="btn" hidden>最新の状態を読み直す</button></div>
+  <h2>評価の期間</h2>
+  <div id="hyouka-periods"></div>
+  <div class="menu"><button type="button" id="hyouka-new" class="btn primary">新しい期間を作る</button></div>
+  <form id="hyouka-edit" class="card" novalidate hidden>
+    <h2 id="hyouka-edit-title">新しい期間を作る</h2>
+    <div class="field"><label for="hyouka-name">期間の名前（40 字まで）</label><input type="text" id="hyouka-name" maxlength="40" autocomplete="off"></div>
+    <div class="field"><span class="label">受付開始日</span><div id="hyouka-start-box"></div><p class="hint" id="hyouka-start-note" hidden>受付開始日は準備中の間だけ直せます</p></div>
+    <div class="field"><span class="label">締切日</span><div id="hyouka-end-box"></div></div>
+    <div class="field"><label for="hyouka-memo">メモ（評価の管理者だけが見ます。200 字まで）</label><input type="text" id="hyouka-memo" maxlength="200" autocomplete="off"></div>
+    <div class="menu"><button type="submit" id="hyouka-edit-save" class="btn primary">作る</button><button type="button" id="hyouka-edit-cancel" class="btn">やめる</button></div>
+  </form>
+  <p class="sub">評価項目・配点・対象者・部署の職種・判定幅は、評価用のスプレッドシートで直します。</p>
+  <div class="menu"><a class="btn" href="hyouka_home.html">評価のホームへ</a></div>
+  </div>
+</div>
+</main>
+</body>
+</html>

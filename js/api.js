@@ -138,7 +138,8 @@
    *   { kind: 'fetch' | 'timeout' | 'notJson' | 'badShape', ms, status, host, redirected, page }（token・args・入力の中身・本文の文字は入れない）
    * timeoutMs … この送信で待つ長さ（送り直しは、全体の 60 秒の残りだけ）
    */
-  function send(action, args, requestId, viewAs, timeoutMs, token) {
+  // keepalive … 画面を離れても送信を続ける（人事評価の自動ログアウトが、画面を離れる瞬間に送る分。Codex 5 回目 3 回目 medium）
+  function send(action, args, requestId, viewAs, timeoutMs, token, keepalive) {
     var ctrl = new AbortController();
     var timedOut = false;
     var timer = setTimeout(function () { timedOut = true; ctrl.abort(); }, timeoutMs);
@@ -150,7 +151,7 @@
     var info = { status: 0, host: '', redirected: false };
     return fetch(MP.config.EXEC_URL, {
       method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: body,
-      redirect: 'follow', credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', signal: ctrl.signal,
+      redirect: 'follow', credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', signal: ctrl.signal, keepalive: keepalive === true,
     }).then(function (r) {
       info.status = r.status;
       info.host = hostOf(r.url);
@@ -212,9 +213,9 @@
    * 送る。読むだけの処理は、決まった失敗のときだけ、少し待って同じ requestId で 1 回だけ送り直す。
    * 待つ長さは、最初の送信からの全体で 60 秒（送り直しは残りだけ待つ。残りが RETRY_MIN_LEFT_MS より少なければ送り直さない）
    */
-  function sendWithRetry(action, args, requestId, viewAs, sentMark, token) {
+  function sendWithRetry(action, args, requestId, viewAs, sentMark, token, keepalive) {
     var deadline = Date.now() + TIMEOUT_MS;
-    return send(action, args, requestId, viewAs, TIMEOUT_MS, token).then(function (first) {
+    return send(action, args, requestId, viewAs, TIMEOUT_MS, token, keepalive).then(function (first) {
       if (!first.fail) return first.res;
       if (!retryable(action, first.fail) || deadline - Date.now() - RETRY_WAIT_MS < RETRY_MIN_LEFT_MS) {
         remember(action, [first.fail], false, sentMark);
@@ -225,7 +226,7 @@
         if (MP.store.tokenMark() !== sentMark) return null;
         if (MP.boot && MP.boot.loginOk && !MP.boot.loginOk()) return { closed: true }; // ログインが変わって閉じた画面からは送り直さない（計画 stage4-board-plan.md 22-2）
         if (halted(action)) { dropped[action] = (dropped[action] || 0) + 1; return { closed: true }; } // 日報の 4 画面が「読み込み直す」だけになった後は送り直さない（1 回目の返事は渡さなかった数に入れる）
-        return send(action, args, requestId, viewAs, Math.max(0, deadline - Date.now()), token); // 1 回目と同じ、確かめた token で送る
+        return send(action, args, requestId, viewAs, Math.max(0, deadline - Date.now()), token, keepalive); // 1 回目と同じ、確かめた token で送る
       }).then(function (second) {
         if (second && second.closed) return never();
         if (!second) { remember(action, [first.fail], false, sentMark); return first.res; }
@@ -395,7 +396,7 @@
       if (watched && !MP.boot.loginOk(sentMark)) return never();
       // 日報の 4 画面が「読み込み直す」だけになった後は送らない。届いた返事も渡さない（後の処理を起こさない。解決も拒否もしない）
       if (halted(action)) return never();
-      var p = sendWithRetry(action, args, o.requestId || newRequestId(), sentAs, sentMark, token).then(function (res) {
+      var p = sendWithRetry(action, args, o.requestId || newRequestId(), sentAs, sentMark, token, o.keepalive === true).then(function (res) {
         if (halted(action)) { dropped[action] = (dropped[action] || 0) + 1; return never(); }
         if (watched && !MP.boot.loginOk()) return never();
         return checkViewAs(res, sentAs);

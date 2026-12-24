@@ -1,0 +1,123 @@
+/*
+ * 人事評価だけの見た目（計画 docs/plans/hyouka-plan.md 2-2・10 章）。色・大きさは style.css の :root の変数だけを使う
+ * 入力の画面は案 A（2026-12-24 ユーザー決定）: 1 ページに全部の項目・1〜5 の数字のボタンを横一列（左から 1→5）
+ */
+
+/* 入力状況（上に付いてくる）・保存のボタン（下に付いてくる） */
+.hyouka-progress {
+  position: sticky; top: 0; z-index: 5;
+  background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--radius);
+  padding: var(--sp-2) var(--sp-4); margin-bottom: var(--sp-4);
+}
+.hyouka-progress-line { display: flex; justify-content: space-between; gap: var(--sp-2); font-size: var(--fs-small); }
+.hyouka-bar { height: 8px; background: var(--c-primary-weak); border-radius: 4px; overflow: hidden; margin-top: var(--sp-1); }
+.hyouka-bar > span { display: block; height: 100%; background: var(--c-primary); }
+.hyouka-savebar {
+  position: sticky; bottom: 0; z-index: 5; display: flex; gap: var(--sp-2);
+  background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--radius);
+  padding: var(--sp-2) var(--sp-3); margin-top: var(--sp-4); box-shadow: 0 -1px 4px rgba(20, 28, 40, 0.12);
+}
+.hyouka-savebar .btn { flex: 1 1 0; }
+
+/* 5 段階の目安 */
+.hyouka-guide { background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--radius); padding: var(--sp-2) var(--sp-4); margin-bottom: var(--sp-4); }
+.hyouka-guide summary { font-weight: 700; min-height: var(--tap); display: flex; align-items: center; cursor: pointer; }
+.hyouka-guide dl { display: grid; grid-template-columns: 2em 1fr; gap: 0 var(--sp-2); margin: 0 0 var(--sp-2); }
+.hyouka-guide dt { font-weight: 700; text-align: center; }
+.hyouka-guide dd { margin: 0; }
+
+/* カテゴリと項目 */
+.hyouka-cat { display: flex; justify-content: space-between; align-items: baseline; gap: var(--sp-2); margin: var(--sp-5) 0 var(--sp-2); }
+.hyouka-cat h2 { margin: 0; font-size: var(--fs-base); }
+.hyouka-item { background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--radius); padding: var(--sp-3); margin-bottom: var(--sp-2); }
+.hyouka-item.hyouka-missing { border: 2px solid var(--c-danger); }
+.hyouka-q { font-weight: 700; margin: 0; }
+.hyouka-hint { color: var(--c-sub); font-size: var(--fs-small); margin: 0 0 var(--sp-2); }
+.hyouka-seg { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--sp-1); }
+.hyouka-seg.hyouka-seg-na { grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(0, 1.6fr); }
+.hyouka-seg-btn {
+  min-height: 48px; min-width: 0; margin: 0; padding: 0;
+  font: inherit; font-size: var(--fs-large); font-weight: 700; color: var(--c-text);
+  background: var(--c-surface); border: 1px solid var(--c-line-strong); border-radius: 6px; cursor: pointer;
+}
+.hyouka-seg-btn.hyouka-seg-nabtn { font-size: var(--fs-small); }
+.hyouka-seg-btn[aria-pressed="true"] { background: var(--c-primary); color: var(--c-primary-text); border-color: var(--c-primary); }
+.hyouka-seg-btn:disabled { cursor: default; opacity: 0.6; }
+.hyouka-seg-btn[aria-pressed="true"]:disabled { opacity: 1; }
+.hyouka-ends { display: flex; justify-content: space-between; color: var(--c-sub); font-size: var(--fs-small); margin-top: 2px; }
+.hyouka-picked { font-size: var(--fs-small); margin: var(--sp-1) 0 0; min-height: 1.7em; }
+.hyouka-picked b { color: var(--c-primary); }
+.hyouka-err { color: var(--c-danger); font-weight: 700; font-size: var(--fs-small); margin: var(--sp-1) 0 0; }
+
+/* コメント（スマホで拡大されないよう 16px） */
+.hyouka-comment textarea { font-size: var(--fs-base); white-space: pre-wrap; min-height: 6em; }
+.hyouka-count { text-align: right; }
+
+/* 一覧の行 */
+.hyouka-row { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+.hyouka-row a { font-weight: 700; display: inline-flex; align-items: center; min-height: var(--tap); }
+.hyouka-nums { font-size: var(--fs-small); }
+.hyouka-up { color: var(--c-ok); font-weight: 700; }
+.hyouka-down { color: var(--c-danger); font-weight: 700; }
+.hyouka-flat { color: var(--c-sub); }
+
+/* 比較の一覧 */
+.hyouka-filters { display: grid; gap: var(--sp-2); grid-template-columns: 1fr; margin-bottom: var(--sp-3); }
+.hyouka-sum { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-2); margin-bottom: var(--sp-3); }
+.hyouka-sum > div { background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--radius); padding: var(--sp-2); text-align: center; }
+.hyouka-sum > div > b { display: block; font-size: var(--fs-large); }
+.hyouka-dept { display: flex; justify-content: space-between; gap: var(--sp-2); flex-wrap: wrap; font-weight: 700; margin: var(--sp-4) 0 var(--sp-2); }
+.hyouka-dept .sub { font-weight: 400; }
+.hyouka-person {
+  display: grid; grid-template-columns: 2.4em minmax(0, 1fr) auto; gap: 0 var(--sp-3); align-items: center;
+  width: 100%; min-height: var(--tap); padding: var(--sp-2) var(--sp-3); margin: 0 0 var(--sp-1);
+  font: inherit; color: var(--c-text); text-align: left; text-decoration: none;
+  background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--radius);
+}
+.hyouka-person:hover { border-color: var(--c-primary); }
+.hyouka-rank { font-weight: 700; text-align: center; font-size: var(--fs-large); }
+.hyouka-name { font-weight: 700; }
+.hyouka-judge { text-align: right; }
+
+/* 個人の詳細 */
+.hyouka-kv { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); margin-bottom: var(--sp-4); }
+.hyouka-kv > div { background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--radius); padding: var(--sp-2) var(--sp-3); }
+.hyouka-kv > div > b { display: block; font-size: var(--fs-large); }
+.hyouka-chart { display: block; max-width: 100%; height: auto; }
+.hyouka-grid { stroke: var(--c-line); stroke-width: 1; }
+.hyouka-axis { fill: var(--c-sub); font-size: 12px; }
+.hyouka-line-boss { fill: none; stroke: var(--c-sat); stroke-width: 3; }
+.hyouka-line-self { fill: none; stroke: var(--c-primary); stroke-width: 3; stroke-dasharray: 6 4; }
+.hyouka-line-boss-mark { fill: var(--c-sat); }
+.hyouka-line-self-mark { fill: var(--c-primary); }
+.hyouka-legend { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); font-size: var(--fs-small); margin: var(--sp-2) 0 0; }
+.hyouka-cbar { margin-bottom: var(--sp-3); }
+.hyouka-cbar-head { display: flex; justify-content: space-between; gap: var(--sp-2); flex-wrap: wrap; font-size: var(--fs-small); }
+.hyouka-cbar-head b { font-weight: 700; }
+.hyouka-b { height: 10px; border-radius: 3px; margin-top: 2px; }
+.hyouka-b-self { background: var(--c-primary); }
+.hyouka-b-boss { background: var(--c-sat); }
+.hyouka-b-avg { background: var(--c-line-strong); }
+.hyouka-flag { color: var(--c-warn); font-weight: 700; }
+.hyouka-items-table { width: 100%; border-collapse: collapse; font-size: var(--fs-small); }
+.hyouka-items-table th, .hyouka-items-table td { border-bottom: 1px solid var(--c-line); padding: var(--sp-2) var(--sp-1); text-align: left; vertical-align: top; }
+.hyouka-items-table td.n { text-align: center; white-space: nowrap; }
+.hyouka-quote { white-space: pre-wrap; background: var(--c-bg); border-radius: var(--radius); padding: var(--sp-2) var(--sp-3); margin: 0 0 var(--sp-3); }
+
+/* 管理 */
+.hyouka-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-2); }
+.hyouka-actions .btn { flex: 1 1 9em; }
+.hyouka-names { font-size: var(--fs-small); margin: var(--sp-1) 0 0; }
+
+@media (min-width: 760px) {
+  .hyouka-filters { grid-template-columns: 2fr 1fr 1fr 2fr; }
+  .hyouka-kv { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (min-width: 900px) {
+  .hyouka-detail { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--sp-4); align-items: start; }
+}
+
+/* 管理: 未提出の人などの開閉（押せる高さ） */
+.hyouka-names-box summary { min-height: var(--tap); display: flex; align-items: center; cursor: pointer; }
+.hyouka-target-list { margin: 4px 0 0; padding-left: 1.2em; }
+.hyouka-target-list li { margin: 2px 0; overflow-wrap: anywhere; }

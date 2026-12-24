@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; manifest-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>評価の入力｜名和電設ポータル</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="css/style.css?v=33">
+<link rel="stylesheet" href="css/hyouka.css?v=33">
+<script src="js/boot.js?v=33" defer></script>
+<script src="js/sw_register.js?v=33" defer></script>
+<script src="js/config.js?v=33" defer></script>
+<script src="js/store.js?v=33" defer></script>
+<script src="js/ui.js?v=33" defer></script>
+<script src="js/api.js?v=33" defer></script>
+<script src="js/report.js?v=33" defer></script>
+<script src="js/guard.js?v=33" defer></script>
+<script src="gen/calc_task.js?v=33" defer></script>
+<script src="js/remind.js?v=33" defer></script>
+<script src="js/hyouka_view.js?v=33" defer></script>
+<script src="js/page_hyouka_form.js?v=33" defer></script>
+</head>
+<body hidden>
+<header id="topbar" class="topbar" hidden></header>
+<main class="wrap">
+<div id="msg" class="msg error" role="alert" hidden></div>
+<div id="hyouka-page" hidden>
+  <div id="hyouka-head"></div>
+  <div id="hyouka-progress" class="hyouka-progress" hidden>
+    <div class="hyouka-progress-line"><b>入力状況</b><span id="hyouka-count"></span></div>
+    <div id="hyouka-bar" class="hyouka-bar" role="progressbar" aria-label="入力した項目の数" aria-valuemin="0"><span id="hyouka-bar-fill"></span></div>
+  </div>
+  <div id="hyouka-items"></div>
+  <div id="hyouka-savebar" class="hyouka-savebar" hidden>
+    <button type="button" id="hyouka-draft" class="btn">一時保存</button>
+    <button type="button" id="hyouka-submit" class="btn primary">提出する</button>
+  </div>
+  <div class="menu"><a class="btn" id="hyouka-back" href="hyouka_home.html">評価のホームへ</a></div>
+</div>
+</main>
+</body>
+</html>

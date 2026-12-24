@@ -147,11 +147,27 @@
       };
     }
 
+    /**
+     * 人事評価の入口（計画 hyouka-plan.md 2-3）: 本物の答えの hyouka.show のときだけ。準備の前（setup）はポータルの管理者に「人事評価（準備）」。
+     * 端末の控え（forCache）には入れない（控えで先に出すと、非表示にした後も出てしまう）。見ている間は出さない（サーバーも出さない）
+     */
+    function renderHyouka(h) {
+      var box = ui.$('hyouka-entry');
+      var on = !!(h && typeof h === 'object' && h.show === true) && !MP.guard.viewing();
+      box.hidden = !on;
+      if (!on) return;
+      var a = ui.$('hyouka-entry-link');
+      a.textContent = h.setup ? '人事評価（準備）' : '人事評価';
+      a.href = h.setup ? 'hyouka_manage.html' : 'hyouka_home.html';
+      a.className = 'btn' + (h.setup ? '' : ' primary');
+    }
+
     /** 本物の答え（me と portal.home の答え） */
     function real(me, res) {
       show(me);
       if (!res || !res.ok) return;
       renderPortal(res.data, false);
+      renderHyouka(res.data.hyouka);
       leaveBanner(me, res.data.leave);
       if (!me.viewAs) {
         MP.store.setHomeView(me.employeeId, forCache(res.data), res.sentMark);

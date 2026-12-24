@@ -10,20 +10,20 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" href="icons/favicon-32.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="css/style.css?v=32">
-<script src="js/boot.js?v=32" defer></script>
-<script src="js/sw_register.js?v=32" defer></script>
-<script src="js/config.js?v=32" defer></script>
-<script src="js/store.js?v=32" defer></script>
-<script src="js/ui.js?v=32" defer></script>
-<script src="js/api.js?v=32" defer></script>
-<script src="js/report.js?v=32" defer></script>
-<script src="js/guard.js?v=32" defer></script>
-<script src="gen/calc_task.js?v=32" defer></script>
-<script src="js/remind.js?v=32" defer></script>
-<script src="js/portal_text.js?v=32" defer></script>
-<script src="js/leave_view.js?v=32" defer></script>
-<script src="js/page_home.js?v=32" defer></script>
+<link rel="stylesheet" href="css/style.css?v=33">
+<script src="js/boot.js?v=33" defer></script>
+<script src="js/sw_register.js?v=33" defer></script>
+<script src="js/config.js?v=33" defer></script>
+<script src="js/store.js?v=33" defer></script>
+<script src="js/ui.js?v=33" defer></script>
+<script src="js/api.js?v=33" defer></script>
+<script src="js/report.js?v=33" defer></script>
+<script src="js/guard.js?v=33" defer></script>
+<script src="gen/calc_task.js?v=33" defer></script>
+<script src="js/remind.js?v=33" defer></script>
+<script src="js/portal_text.js?v=33" defer></script>
+<script src="js/leave_view.js?v=33" defer></script>
+<script src="js/page_home.js?v=33" defer></script>
 </head>
 <body hidden>
 <header id="topbar" class="topbar" hidden></header>
@@ -48,6 +48,11 @@
     <div id="link-list" class="menu cols"></div>
   </div>
   <p id="portal-stale" class="sub" hidden>前に開いたときの内容です。新しい内容を読み込んでいます…</p>
+  <!-- 人事評価の入口（計画 hyouka-plan.md 2-3）。portal.home の本物の答えの hyouka.show のときだけ出す。端末の控えには入れない -->
+  <div id="hyouka-entry" class="card" hidden>
+    <h2>人事評価</h2>
+    <div class="menu"><a class="btn" id="hyouka-entry-link" href="hyouka_home.html">人事評価</a></div>
+  </div>
   <div class="card">
     <h2>日報</h2>
     <div class="menu"><a class="btn primary" href="report.html">日報を入れる</a></div>

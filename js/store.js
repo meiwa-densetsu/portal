@@ -30,7 +30,10 @@
   'use strict';
   var MP = window.MP = window.MP || {};
   var K = { viewAs: 'mp.viewAs', deviceKey: 'mp.deviceKey', deviceName: 'mp.deviceName', token: 'mp.token', lastLoginId: 'mp.lastLoginId', timings: 'mp.timings',
-    flash: 'mp.flash', inviteName: 'mp.inviteName', reloaded: 'mp.reloaded', me: 'mp.me', taskView: 'mp.view.tasks', remind: 'mp.remind', remindDone: 'mp.remind.done', netLog: 'mp.netlog', reportPending: 'mp.report.pending' };
+    flash: 'mp.flash', inviteName: 'mp.inviteName', reloaded: 'mp.reloaded', me: 'mp.me', taskView: 'mp.view.tasks', remind: 'mp.remind', remindDone: 'mp.remind.done', netLog: 'mp.netlog', reportPending: 'mp.report.pending',
+    // sharedEnded … このタブの共有のログインを、人事評価の自動ログアウトで終えた印（sessionStorage）。あれば、このタブでログインし直すまで、
+    // 別のタブのふだんのログイン（localStorage）を使わない（前の人の画面の後に、別の人として開かない。2026-12-24 ユーザー決定・Codex 5 回目 3 回目 high）
+    sharedEnded: 'mp.sharedEnded' };
   var REPORT_PENDING_MAX = 3;                  // 管理者に知らせる控えの数の上限（領域ごと。新しいものを残す）
   var REPORT_PENDING_KEEP_MS = 3 * 86400000;   // 控えを残す長さ（3 日）
   var RID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -62,11 +65,18 @@
     h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
     return String(4294967296 * (2097151 & h2) + (h1 >>> 0));
   }
+  /** 今のログインの token。共有（sessionStorage）を先に見る。共有のログインを自動ログアウトで終えたタブでは、ふだんのログインを使わない */
+  function readToken() {
+    var shared = get(S(), K.token);
+    if (shared) return shared;
+    if (get(S(), K.sharedEnded)) return null;
+    return get(L(), K.token);
+  }
   /** token がある領域（「他の人も使う」は sessionStorage、通常は localStorage）。無ければ null */
-  function tokenArea() { return get(S(), K.token) ? S() : get(L(), K.token) ? L() : null; }
+  function tokenArea() { return get(S(), K.token) ? S() : readToken() ? L() : null; }
   /** その答えを頼んだときのログイン（目印 sentMark）が、今のログインと同じか。目印が無い・token が無いときは偽（書かない・消さない） */
   function sameLogin(sentMark) {
-    var t = get(S(), K.token) || get(L(), K.token);
+    var t = readToken();
     return typeof sentMark === 'string' && sentMark !== '' && !!t && sentMark === mark(t);
   }
   function parse(text) { try { var o = JSON.parse(text); return o && typeof o === 'object' ? o : null; } catch (e) { return null; } }
@@ -95,7 +105,7 @@
       MP.store.clearToken();
     },
 
-    token: function () { return get(S(), K.token) || get(L(), K.token); },
+    token: function () { return readToken(); },
     /** 今のログインが「他の人も使う」（共有）か */
     tokenShared: function () { return !!get(S(), K.token); },
     /** 先に両方から消してから、選んだ置き場所にだけ保存する（古い通常のログインが残って復活しないように） */
@@ -121,9 +131,27 @@
       } catch (e) { return; }
       drop.forEach(function (k) { del(a, k); });
     },
+    /**
+     * 共有のログイン（sessionStorage）だけを消す。expected と同じ token のときだけ（別のタブのふだんのログイン〔localStorage〕と、
+     * その控えには触らない）。人事評価の画面で長く操作が無いときに使う（2026-12-24 監査 L-H2・Codex 5 回目 1 回目）。消したら真
+     */
+    clearSharedToken: function (expected) {
+      if (!expected || get(S(), K.token) !== expected) return false;
+      sealed = true; // clearToken と同じ（この後の pagehide などで控えを書き直さない）
+      del(S(), K.token); del(S(), K.viewAs);
+      set(S(), K.sharedEnded, '1'); // このタブでログインし直すまで、別のタブのふだんのログインを使わない
+      wipe(S(), K.me); wipe(S(), K.taskView); wipe(S(), K.remind); wipe(S(), K.netLog); wipe(S(), 'mp.safety.active');
+      MP.store.clearReportShared();
+      var s = S();
+      if (!s) return true;
+      var drop = [];
+      try { for (var i = 0; i < s.length; i++) { var k = s.key(i); if (k && /^mp\.safety\./.test(k)) drop.push(k); } } catch (e) { return true; }
+      drop.forEach(function (k) { del(s, k); });
+      return true;
+    },
     clearToken: function () {
       sealed = true; // 初めに立てる（この後に来る pagehide などで控えを書き直さない）
-      del(L(), K.token); del(S(), K.token); del(S(), K.viewAs); // 見ている印も消す（残るとログインの依頼に viewAs が付いて断られる）
+      del(L(), K.token); del(S(), K.token); del(S(), K.viewAs); del(S(), K.sharedEnded); // 見ている印も消す（ログインし直す setToken もここを通るので、終えた印もここで消す）。（残るとログインの依頼に viewAs が付いて断られる）
       wipe(L(), K.me); wipe(S(), K.me); wipe(L(), K.taskView); wipe(S(), K.taskView); wipe(S(), K.remind); wipe(S(), K.netLog);
       MP.store.clearReportShared(); // 知らせの控えは、共有のログイン中に押した分（sessionStorage）だけ消す。localStorage の分は残す（計画 stage2-error-report-plan.md 2-4）
       MP.store.clearPortal(); // ホームの控え・動いている安否確認の控え・共有のログインの安否の控え（計画 stage4-board-plan.md 11-2・11-3）
