@@ -112,6 +112,33 @@
     isAdmin: function (me) { return !!me && me.role === ROLE_ADMIN; },
     /** 社員の画面を見ている間か（保存のボタンを止めるのに使う。本当の守りはサーバー） */
     viewing: function () { return !!MP.store.viewAs(); },
+    /**
+     * お金（給与・保険の番号）の欄を出してよいか（計画 docs/plans/money-guard-plan.md 5 章）。サーバーの今の答えの me に canSeeMoney: true があり、
+     * 社員の画面を見ていないときだけ。端末の控えの me（ホームの先出し）では呼ばない。出す・出さないの見た目だけで、守りはサーバーが行う
+     */
+    canSeeMoney: function (me) { return !!me && me.canSeeMoney === true && !me.viewAs && !MP.store.viewAs(); },
+    /**
+     * master.admin.list の答えから、お金の欄を出してよくない人の分を抜いた写しを返す（canSeeMoney が偽のとき）。
+     * サーバーを古い版に戻したとき（金額が入った答え）にも、画面に給与・保険の番号の欄を出さないため（計画 5 章 H-1）
+     */
+    moneyView: function (data, me) {
+      if (!data || typeof data !== 'object' || MP.guard.canSeeMoney(me)) return data;
+      var out = Object.assign({}, data);
+      if (data.options && typeof data.options === 'object') {
+        out.options = Object.assign({}, data.options);
+        delete out.options.payItems; delete out.options.insuranceItems; delete out.options.dcLimitYen;
+      }
+      if (Array.isArray(data.employees)) {
+        out.employees = data.employees.map(function (e) {
+          if (!e || typeof e !== 'object') return e;
+          var c = Object.assign({}, e);
+          delete c.insurance;
+          if (Array.isArray(e.history)) c.history = e.history.map(function (h) { if (!h || typeof h !== 'object') return h; var x = Object.assign({}, h); delete x.pay; return x; });
+          return c;
+        });
+      }
+      return out;
+    },
     /*
      * load: { action, args } … 画面のデータの処理。auth.me を別に聞かずに、その処理の答えに付く me を使う（問い合わせ1回）。
      *   返すもの: { me, res }（res はその処理の答え。ok のときだけ返る）

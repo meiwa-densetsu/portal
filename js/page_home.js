@@ -38,13 +38,17 @@
       swVersion().then(function (v) { p.textContent = app + '・控えの仕組み ' + (v || 'なし'); });
     }
 
-    /** メニューを出す（管理者・部長のメニューの出し分け）。本物の答えが来たら、もう一度呼ばれる */
-    function show(me) {
+    /**
+     * メニューを出す（管理者・部長のメニューの出し分け）。本物の答えが来たら、もう一度呼ばれる。
+     * fresh … サーバーの今の答えの me か。「給与の目安」は、今の答えが canSeeMoney のときだけ出す（端末の控えの me では出さない。計画 money-guard-plan.md 5 章）
+     */
+    function show(me, fresh) {
       MP.ui.$('home').hidden = false;
       MP.ui.$('admin-menu').hidden = !MP.guard.isAdmin(me);
       MP.ui.$('manager-menu').hidden = me.role !== '部長'; // 部長の一覧（手順9）。管理者は管理者のメニューから
       MP.ui.$('portal-admin-menu').hidden = !MP.guard.isAdmin(me);
       MP.ui.$('portal-manager-menu').hidden = me.role !== '部長';
+      MP.ui.$('admin-pay-link').hidden = !(fresh === true && MP.guard.isAdmin(me) && MP.guard.canSeeMoney(me));
       showVersion(me);
     }
 
@@ -164,7 +168,7 @@
 
     /** 本物の答え（me と portal.home の答え） */
     function real(me, res) {
-      show(me);
+      show(me, true);
       if (!res || !res.ok) return;
       renderPortal(res.data, false);
       renderHyouka(res.data.hyouka);
@@ -177,7 +181,7 @@
 
     return MP.guard.enter({ instant: true, noLoadingNote: true, load: { action: 'portal.home' }, onMe: real }).then(function (entered) {
       if (entered.early) {
-        show(entered.me);
+        show(entered.me, false);
         renderPortal(MP.store.homeView(), true); // 控え（無ければ何も出さない）
         return;
       }

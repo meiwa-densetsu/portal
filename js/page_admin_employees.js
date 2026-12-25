@@ -414,7 +414,8 @@
 
       function apply(r) {
         if (!r.ok) { ui.pageMessage(r.message, 'error'); return false; }
-        data = r.data;
+        // お金の欄（給与・保険の番号）は、サーバーの今の答えの me が見てよいときだけ（計画 money-guard-plan.md 5 章）
+        data = MP.guard.moneyView(r.data, r.me && typeof r.me === 'object' ? r.me : entered.me);
         basic = basicCtl($('basic-fields'), 'b');
         addBasic = basicCtl($('add-basic'), 'a');
         hist = histCtl($('hist-fields'), 'h');

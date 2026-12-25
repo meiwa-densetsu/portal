@@ -89,11 +89,31 @@
       return e.employmentType ? e.employmentType : '雇用区分なし';
     }
 
+    var NOT_ALLOWED = 'この画面は使えません';
+    var forbidden = false;
+
+    /**
+     * サーバーが断った（FORBIDDEN。お金を見てよい人でない・見てよくなくなった）とき: 持っている金額のデータを捨て、
+     * スマホのカードとパソコンの表の両方を消して、一言だけ出す（計画 money-guard-plan.md 5 章 M-3）。前の金額には戻さない
+     */
+    function forbid() {
+      forbidden = true;
+      data = null;
+      ui.clear(ui.$('cards'));
+      ui.clear(ui.$('pay-head'));
+      ui.clear(ui.$('pay-rows'));
+      ui.$('view').hidden = true;
+      ui.pageMessage(NOT_ALLOWED, 'error');
+    }
+
     function load(date, first) {
       var args = { date: date };
+      // 開いたときの FORBIDDEN は、ほかの画面と同じく共通の扱い（「この操作はできません」とホームへ移る）。
+      // 期間を移るときの FORBIDDEN は、その場で金額を消して一言出す（keep。見ている途中で見てよくなくなった。計画 5 章 M-3）
       var p = first ? MP.guard.enter({ admin: true, load: { action: 'pay.admin.estimate', args: args } })
-        : MP.api.call('pay.admin.estimate', args).then(function (res) { return { res: res }; });
+        : MP.api.call('pay.admin.estimate', args, { keep: ['FORBIDDEN'] }).then(function (res) { return { res: res }; });
       return p.then(function (r) {
+        if (!r.res.ok && r.res.code === 'FORBIDDEN') { forbid(); return false; }
         if (!r.res.ok) { ui.pageMessage(r.res.message, 'error'); return false; } // サーバーの断り・通信の失敗は、ほかの画面と同じく返事の文を出す
         data = r.res.data;
         ui.$('view').hidden = false;
@@ -228,9 +248,11 @@
       // 表示の途中の問題（例外）は飲み込まず、ほかの画面と同じ一言で知らせる。ボタンは ui.run が押せる形に戻す。
       // 表示は移る前のもの（開いていた内訳も）に戻し、前後のボタンも移る前の期間から決める（途中まで描いた表示を残さない）
       if (p) p.then(function (moved) {
+        if (forbidden) return; // 断られた: 消したまま（前の金額に戻さない）
         ui.$('next').disabled = !data.nextDate;
         if (moved) ui.pageMessage('');
       }, function () {
+        if (forbidden) { forbid(); return; } // 断られた後の例外でも、前の金額には戻さない
         data = before;
         try {
           render();
@@ -246,8 +268,8 @@
         ui.pageMessage('読み込めませんでした。もう一度お試しください', 'error');
       });
     }
-    ui.$('prev').addEventListener('click', function () { move(data.prevDate); });
-    ui.$('next').addEventListener('click', function () { if (data.nextDate) move(data.nextDate); });
+    ui.$('prev').addEventListener('click', function () { if (data) move(data.prevDate); });
+    ui.$('next').addEventListener('click', function () { if (data && data.nextDate) move(data.nextDate); });
 
     var today = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10); // 開く期間を決めるだけ
     return load(today, true);

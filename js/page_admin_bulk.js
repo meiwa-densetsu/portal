@@ -21,7 +21,17 @@
     var ui = MP.ui, $ = ui.$, el = ui.el, bulk = MP.bulk, book = MP.bulkBook;
     return MP.guard.enter({ admin: true, load: { action: 'master.admin.list' } }).then(function (entered) {
       var me = entered.me;
-      var data = entered.res.data;
+      // お金の欄（給与・保険の番号）は、サーバーの今の答えの me が見てよいときだけ（計画 money-guard-plan.md 5 章）。
+      // 抜いた写しを bulk・bulk_book に渡すので、書き出す Excel にも、取り込みの確かめにも給与・保険の列が出ない
+      var data = MP.guard.moneyView(entered.res.data, me);
+      /** 給与・保険の番号の欄が無い答え（お金を見てよくない人・古いサーバー）では、「入れない」の選択と、その説明を出さない */
+      function moneyUi() {
+        var on = bulk.hasPay(data);
+        ['pii-money', 'omit-pay-box', 'omit-pay-hint'].forEach(function (id) { $(id).hidden = !on; });
+        $('pii-plain').hidden = on;
+        if (!on) $('omit-pay').checked = false;
+      }
+      moneyUi();
       var fileRows = null;  // 読み込んだファイルの行（{ departments, employees }）。ページを離れると消える
       var checked = null;   // 確かめた結果（analyze の答え。確かめたときの目印を持つ）
       var running = false;
@@ -278,7 +288,8 @@
       function reloadData() {
         return MP.api.call('master.admin.list', {}).then(function (r) {
           if (!r.ok) { ui.pageMessage(r.message, 'error'); return false; }
-          data = r.data;
+          data = MP.guard.moneyView(r.data, r.me && typeof r.me === 'object' ? r.me : me);
+          moneyUi();
           return true;
         });
       }
