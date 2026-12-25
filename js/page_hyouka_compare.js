@@ -2,6 +2,7 @@
  * 期間のプルダウン（初めは最新）・提出数と差がある人の数・部署の絞り込み・名前の検索・並べ替え（名簿順／上司評価の高い順／差の大きい順）
  * 部署ごとの見出し（人数・平均・提出数）と、各社員（部署内順位・自己・上司・差・判定・状態・前回からの上司評価の増減）。50 人ずつ「もっと見る」
  * 見る人本人の上司評価は出さない（サーバーも返さない）
+ * 上司評価は 2 段階（計画 hyouka-2stage-plan.md）。順位・差・判定・並べ替えは二次評価（boss・diff など）。一次評価（first・firstState）は二次の横に参考として出す
  */
 (function () {
   'use strict';
@@ -42,16 +43,23 @@
       return out; // 名簿順は、サーバーの順のまま（sort は同じ値の順を変えない）
     }
 
+    function done(state) { return state === '提出済' || state === '提出済（直し中）'; }
+
+    /** 提出数「n/m」（数が答えに無ければ「—」） */
+    function frac(a, b) { return typeof a === 'number' && typeof b === 'number' ? a + '/' + b : '—'; }
+
     function stateNote(p) {
       var out = [];
-      if (p.selfState !== '提出済' && p.selfState !== '提出済（直し中）') out.push('自己：' + p.selfState);
-      if (!p.isMe && p.bossState !== '提出済' && p.bossState !== '提出済（直し中）') out.push('上司：' + p.bossState);
+      if (!done(p.selfState)) out.push('自己：' + p.selfState);
+      // 一次の評価者がいない人（firstState が無い）は数えない
+      if (!p.isMe && typeof p.firstState === 'string' && p.firstState && !done(p.firstState)) out.push('一次：' + p.firstState);
+      if (!p.isMe && !done(p.bossState)) out.push('二次：' + p.bossState);
       return out.length ? el('span', { class: 'tag warn', text: out.join('・') }) : null;
     }
 
     function personRow(p) {
       var nums = el('div', { class: 'hyouka-nums' }, [
-        '自己 ' + H.num(p.self) + ' ／ 上司 ' + (p.isMe ? '（出しません）' : H.num(p.boss)) + ' ',
+        '自己 ' + H.num(p.self) + ' ／ 二次 ' + (p.isMe ? '（出しません）' : H.num(p.boss)) + (p.isMe ? '' : ' ／ 一次 ' + H.num(p.first)) + ' ',
         p.isMe ? null : (H.delta(p.prevBossDelta) || (data.prevPeriodId ? el('span', { class: 'sub', text: '前回なし' }) : null)),
       ]);
       return el('a', { class: 'hyouka-person', href: personHref(p.id), 'data-person': p.id }, [
@@ -66,7 +74,7 @@
       var box = ui.clear($('hyouka-list'));
       var s = data.summary;
       ui.clear($('hyouka-sum'));
-      [['自己の提出', s.selfSubmitted + '/' + s.targets], ['上司の提出', s.bossSubmitted + '/' + s.bossTargets], ['差がある人', s.diffCount + ' 人']].forEach(function (x) {
+      [['自己の提出', frac(s.selfSubmitted, s.targets)], ['一次の提出', frac(s.firstSubmitted, s.firstTargets)], ['二次の提出', frac(s.bossSubmitted, s.bossTargets)], ['差がある人', s.diffCount + ' 人']].forEach(function (x) {
         $('hyouka-sum').appendChild(el('div', {}, [el('span', { class: 'sub', text: x[0] }), el('b', { text: x[1] })]));
       });
       $('hyouka-notice').hidden = !data.notice;
@@ -81,7 +89,8 @@
         if (!members.length || count >= shown) return;
         box.appendChild(el('div', { class: 'hyouka-dept' }, [
           el('span', { text: d.deptName + '（' + d.count + ' 人）' }),
-          el('span', { class: 'sub', text: '上司の平均 ' + H.num(d.bossAvg) + '・自己の平均 ' + H.num(d.selfAvg) + '・提出 自己 ' + d.selfSubmitted + '/' + d.count + '・上司 ' + d.bossSubmitted + '/' + d.bossTargets }),
+          el('span', { class: 'sub', text: '二次の平均 ' + H.num(d.bossAvg) + '・自己の平均 ' + H.num(d.selfAvg) + '・提出 自己 ' + d.selfSubmitted + '/' + d.count +
+            '・一次 ' + frac(d.firstSubmitted, d.firstTargets) + '・二次 ' + d.bossSubmitted + '/' + d.bossTargets }),
         ]));
         members.forEach(function (p) {
           if (count >= shown) return;

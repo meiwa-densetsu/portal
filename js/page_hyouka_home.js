@@ -1,11 +1,12 @@
 /* 人事評価のホーム（hyouka.home・hyouka.mine.history。計画 docs/plans/hyouka-plan.md 4-1・10 章）
- * 最新の期間・自分の自己評価・担当する部下の上司評価・過去の自己評価。評価の管理者には比較・管理の入口
+ * 最新の期間・自分の自己評価・担当する部下の上司評価（一次評価・二次評価に分けて）・過去の自己評価。評価の管理者には比較・管理の入口
  * 本人の上司評価は、どこにも出さない（サーバーも返さない。7-2）
  */
 (function () {
   'use strict';
   MP.boot.start(function () {
     var ui = MP.ui, $ = ui.$, el = ui.el, H = MP.hyouka;
+    var STAGES = [{ stage: 'boss1', title: '一次評価' }, { stage: 'boss2', title: '二次評価' }];
 
     function formHref(kind, targetId) {
       return 'hyouka_form.html?type=' + kind + (targetId ? '&target=' + encodeURIComponent(targetId) : '');
@@ -42,19 +43,24 @@
             })]),
           ]));
         }
-        if (d.subordinates.length) {
-          var ul = el('ul', { class: 'list', id: 'hyouka-subs' });
-          d.subordinates.forEach(function (s) {
-            ul.appendChild(el('li', { class: 'hyouka-row', 'data-target': s.targetId }, [
-              el('a', { href: formHref('boss', s.targetId), text: s.name }),
+        // 部下の上司評価は、段階（一次・二次）ごとに見出しを分ける。入れる人がいない段階の見出しは出さない（計画 hyouka-2stage-plan.md 3 章）
+        var subs = Array.isArray(d.subordinates) ? d.subordinates : [];
+        STAGES.forEach(function (g) {
+          var list = subs.filter(function (s) { return s.stage === g.stage; });
+          if (!list.length) return;
+          var done = list.filter(function (s) { return s.state === '提出済' || s.state === '提出済（直し中）'; }).length;
+          var ul = el('ul', { class: 'list', id: 'hyouka-subs-' + g.stage });
+          list.forEach(function (s) {
+            ul.appendChild(el('li', { class: 'hyouka-row', 'data-target': s.targetId, 'data-stage': g.stage }, [
+              el('a', { href: formHref(g.stage, s.targetId), text: s.name }),
               el('span', {}, [s.deptName ? el('span', { class: 'sub', text: s.deptName + ' ' }) : null, H.answerTag(s.state)]),
             ]));
           });
-          box.appendChild(el('div', { class: 'card' }, [
-            el('h2', {}, ['部下の上司評価 ', el('span', { class: 'sub', text: d.bossSubmitted + ' / ' + d.subordinates.length + ' 人提出済' })]),
+          box.appendChild(el('div', { class: 'card', id: 'hyouka-stage-' + g.stage }, [
+            el('h2', {}, [g.title + ' ', el('span', { class: 'sub', text: done + ' / ' + list.length + ' 人提出済' })]),
             ul,
           ]));
-        }
+        });
       }
       if (d.hasHistory) {
         box.appendChild(el('div', { class: 'card', id: 'hyouka-history' }, [

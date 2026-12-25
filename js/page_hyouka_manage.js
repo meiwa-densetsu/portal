@@ -2,6 +2,8 @@
  * 初回の準備・表示の切り替え・期間の一覧（状態・提出数）・新しい期間・状態の変更（確認を出す）・直す・消す・
  * 確定（結果の分からないときの読み直し・止まった処理の中止）・受付中の未提出の人・対象者の誤り・「最新にする」（下見を見せてから）・シートの作り直し
  * 答えに賞与の値は入らない（サーバーも返さない）。保存はすべて MP.api.saver（送り直しは同じ requestId）
+ * 上司評価は 2 段階（計画 hyouka-2stage-plan.md）。今ある名前（boss・bossTargets・evaluatorName・changes.evaluator など）は二次、
+ * 一次は頭に first を付けた名前（firstSubmitted・firstTargets・missing[].first・firstEvaluatorName・changes.firstEvaluator）。一次が答えに無くても壊れないようにする
  */
 (function () {
   'use strict';
@@ -46,7 +48,9 @@
     function countsLine(p) {
       if (!p.counts) return null;
       var c = p.counts;
-      return el('p', { class: 'sub', text: '対象 ' + c.targets + ' 人・自己評価の提出 ' + c.selfSubmitted + '/' + c.targets + '・上司評価の提出 ' + c.bossSubmitted + '/' + c.bossTargets });
+      var frac = function (a, b) { return typeof a === 'number' && typeof b === 'number' ? a + '/' + b : '—'; };
+      return el('p', { class: 'sub', text: '対象 ' + c.targets + ' 人・自己評価の提出 ' + c.selfSubmitted + '/' + c.targets +
+        '・上司評価の提出 一次 ' + frac(c.firstSubmitted, c.firstTargets) + '・二次 ' + frac(c.bossSubmitted, c.bossTargets) });
     }
 
     function namesBlock(title, list, fmt) {
@@ -54,13 +58,18 @@
       return el('details', { class: 'hyouka-names-box' }, [el('summary', { text: title + '（' + list.length + ' 人）' }), el('p', { class: 'hyouka-names', text: list.map(fmt).join('、') })]);
     }
 
-    /** 対象者の一覧（開閉。名前・部署・職種・評価者。計画 10 章） */
+    /** 評価者 2 人の書き方（例「一次: 佐藤・二次: 生駒」。いなければ「なし」） */
+    function evaluatorsText(t) {
+      return ' 評価者 一次: ' + (t.firstEvaluatorName || 'なし') + '・二次: ' + (t.evaluatorName || 'なし');
+    }
+
+    /** 対象者の一覧（開閉。名前・部署・職種・評価者 2 人。計画 10 章） */
     function targetsBlock(list) {
       if (!list || !list.length) return null;
       return el('details', { class: 'hyouka-names-box hyouka-targets' }, [
         el('summary', { text: '対象者の一覧（' + list.length + ' 人）' }),
         el('ul', { class: 'hyouka-target-list' }, list.map(function (t) {
-          return el('li', { 'data-target': t.id, text: t.name + '（' + [t.deptName, t.job].filter(Boolean).join('・') + '）' + (t.evaluatorName ? ' 評価者：' + t.evaluatorName : '') });
+          return el('li', { 'data-target': t.id, text: t.name + '（' + [t.deptName, t.job].filter(Boolean).join('・') + '）' + evaluatorsText(t) });
         })),
       ]);
     }
@@ -89,7 +98,7 @@
         el('p', { class: 'sub', text: '受付：' + p.startDate + '〜' + p.endDate + '（締切）' }),
         p.memo ? el('p', { class: 'sub hyouka-names', text: 'メモ：' + p.memo }) : null,
         opLine(p), countsLine(p),
-        namesBlock('まだ提出していない人', p.missing, function (x) { return x.name + '（' + [x.self ? null : '自己', x.boss === false ? '上司' : null].filter(Boolean).join('・') + '）'; }),
+        namesBlock('まだ提出していない人', p.missing, function (x) { return x.name + '（' + [x.self ? null : '自己', x.first === false ? '一次' : null, x.boss === false ? '二次' : null].filter(Boolean).join('・') + '）'; }),
         namesBlock('入力済みのため職種を変えていない人', p.keptJob, function (x) { return x.name; }),
         targetsBlock(p.targetList),
         el('div', { class: 'hyouka-actions' }, acts),
@@ -202,11 +211,15 @@
         if (pv.errors) { ui.pageMessage('対象者の設定に誤りがあるため、最新にできません:\n' + pv.errors.map(function (e) { return e.message; }).join('\n'), 'error'); return; }
         var ch = pv.changes;
         var names = function (l) { return l.map(function (x) { return x.name; }).join('、'); };
-        var lines = [['対象に入る人', ch.add], ['対象から外れる人', ch.out], ['対象に戻る人', ch.back], ['部署が変わる人', ch.dept], ['職種が変わる人', ch.job], ['評価者が変わる人', ch.evaluator], ['氏名が変わる人', ch.name], ['部署の名前が変わる人', ch.deptName], ['入力済みのため職種を変えない人', pv.keptJob]]
+        var firstEv = Array.isArray(ch.firstEvaluator) ? ch.firstEvaluator : [];
+        var bossEv = Array.isArray(ch.evaluator) ? ch.evaluator : [];
+        var lines = [['対象に入る人', ch.add], ['対象から外れる人', ch.out], ['対象に戻る人', ch.back], ['部署が変わる人', ch.dept], ['職種が変わる人', ch.job],
+          ['一次の評価者が変わる人', firstEv], ['二次の評価者が変わる人', bossEv], ['氏名が変わる人', ch.name], ['部署の名前が変わる人', ch.deptName], ['入力済みのため職種を変えない人', pv.keptJob]]
           .filter(function (x) { return x[1] && x[1].length; }).map(function (x) { return x[0] + '：' + names(x[1]); });
         if (pv.changed === false) { ui.pageMessage('「' + p.name + '」の対象者は最新です（変わる所はありません）', 'ok'); return; }
         if (!lines.length) lines.push('対象者の記録を、今の評価_評価対象者・ポータルの社員の内容に合わせます');
-        var text = lines.join('\n') + (ch.evaluator.length || ch.back.length ? '\n\n評価者が変わる人・対象に戻る人の上司評価は、新しく入れ直しになります。' : '');
+        var text = lines.join('\n') + (firstEv.length || bossEv.length || (ch.back && ch.back.length)
+          ? '\n\n評価者が変わる人は、その段階（一次・二次）の評価が新しく入れ直しになります。対象に戻る人は、一次・二次とも入れ直しになります。' : '');
         ask('「' + p.name + '」の対象者を最新にします', text, '最新にする').then(function (ok) {
           if (!ok) return;
           ui.run(function () { return save('hyouka.admin.period.refresh', { periodId: p.periodId, recordVersion: pv.recordVersion, digest: pv.digest }).then(function (r) { return after(r, '対象者を最新にしました'); }); });

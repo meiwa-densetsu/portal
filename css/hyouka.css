@@ -63,7 +63,7 @@
 
 /* 比較の一覧 */
 .hyouka-filters { display: grid; gap: var(--sp-2); grid-template-columns: 1fr; margin-bottom: var(--sp-3); }
-.hyouka-sum { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-2); margin-bottom: var(--sp-3); }
+.hyouka-sum { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); margin-bottom: var(--sp-3); }
 .hyouka-sum > div { background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--radius); padding: var(--sp-2); text-align: center; }
 .hyouka-sum > div > b { display: block; font-size: var(--fs-large); }
 .hyouka-dept { display: flex; justify-content: space-between; gap: var(--sp-2); flex-wrap: wrap; font-weight: 700; margin: var(--sp-4) 0 var(--sp-2); }
@@ -112,6 +112,7 @@
 @media (min-width: 760px) {
   .hyouka-filters { grid-template-columns: 2fr 1fr 1fr 2fr; }
   .hyouka-kv { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .hyouka-sum { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 @media (min-width: 900px) {
   .hyouka-detail { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--sp-4); align-items: start; }

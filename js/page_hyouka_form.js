@@ -1,5 +1,7 @@
 /* 人事評価の入力（hyouka.form.get・hyouka.form.save。計画 docs/plans/hyouka-plan.md 4 章・4-2・10 章）
- * hyouka_form.html?type=self（自己評価）／?type=boss&target=社員ID（部下の上司評価）
+ * hyouka_form.html?type=self（自己評価）／?type=boss1&target=社員ID（一次評価）／?type=boss2&target=社員ID（二次評価）
+ * 知らない type（古い boss を含む）は、自己評価として開かずに誤りを出す（計画 hyouka-2stage-plan.md 2 章）
+ * 二次評価では、一次が提出済みなら各項目の下に一次の点、コメントの上に一次のコメントを出す（読むだけ。答えの first）
  * 並べ方は案 A（2026-12-24 ユーザー決定）: 1 ページに全部の項目をカテゴリごとに並べ、各項目に 1〜5 の数字のボタン（左から 1→5）
  * - 上に入力状況（付いてくる）、下に「一時保存」「提出する」（付いてくる）
  * - 未入力のまま提出 → その項目を赤枠にして移す。提出の前に確かめる
@@ -11,8 +13,11 @@
   MP.boot.start(function () {
     var ui = MP.ui, $ = ui.$, el = ui.el, H = MP.hyouka;
     var q = new URLSearchParams(window.location.search);
-    var kind = q.get('type') === 'boss' ? 'boss' : 'self';
-    var targetId = kind === 'boss' ? String(q.get('target') || '') : null;
+    var KINDS = { self: '自己評価', boss1: '一次評価', boss2: '二次評価' };
+    var type = q.get('type');
+    var kind = Object.prototype.hasOwnProperty.call(KINDS, type) ? type : null;
+    var isBoss = kind === 'boss1' || kind === 'boss2';
+    var targetId = isBoss ? String(q.get('target') || '') : null;
     var save = MP.api.saver();
     var f = null;           // form.get の答え
     var scale = H.scaleOf(null);
@@ -20,7 +25,7 @@
     var dirty = false;
     var leavingOk = false;
     var rows = {};          // 項目ID → { node, seg, picked, err }
-    var LABELS = kind === 'self'
+    var LABELS = !isBoss
       ? ['今期がんばったこと', '今後伸ばしたいこと・会社への要望']
       : ['良かった点', '課題・今後期待すること'];
     var COMMENT_MAX = 1000;
@@ -70,14 +75,24 @@
 
     function setDirty(v) { dirty = v; }
 
+    /** 二次評価のときの一次評価（提出済みのときだけ。無ければ null） */
+    function firstOf() {
+      return kind === 'boss2' && f && f.first && typeof f.first === 'object' ? f.first : null;
+    }
+
+    /** 画面の見出しに使う名前（例「山田 さんの二次評価」） */
+    function whatName() {
+      return isBoss ? f.targetName + ' さんの' + KINDS[kind] : KINDS.self;
+    }
+
     function renderHead() {
       var box = ui.clear($('hyouka-head'));
-      var who = kind === 'self' ? '自己評価' : f.targetName + ' さんの上司評価';
-      box.appendChild(el('h1', { text: who }));
+      box.appendChild(el('h1', { text: whatName() }));
       box.appendChild(el('p', { class: 'sub' }, [
         f.period.name + '（締切 ' + H.dateLabel(f.period.endDate) + '） ', H.periodTag(f.period.state), ' ', H.answerTag(f.state),
       ]));
-      if (kind === 'boss') box.appendChild(el('p', { class: 'sub', text: f.deptName + '・' + f.job }));
+      if (isBoss) box.appendChild(el('p', { class: 'sub', text: f.deptName + '・' + f.job }));
+      if (kind === 'boss2' && !firstOf()) box.appendChild(el('p', { class: 'sub', id: 'hyouka-first-none', text: '一次評価はまだありません' }));
       if (!editable()) box.appendChild(el('div', { class: 'msg info', id: 'hyouka-readonly', text: (f.notice || 'いまは入力できません') + '（見るだけです）' }));
       if (editable() && f.state === '提出済（直し中）') box.appendChild(el('div', { class: 'msg warn', id: 'hyouka-editing', text: '提出済みの内容は、もう一度「提出する」を押すまで変わりません' }));
       if (editable() && f.state === '提出済') box.appendChild(el('p', { class: 'sub', text: '提出済みです。締切までは、直してもう一度提出できます' }));
@@ -111,6 +126,10 @@
           var picked = el('p', { class: 'hyouka-picked', 'aria-live': 'polite' });
           if (has) { picked.appendChild(document.createTextNode('選んだもの：')); picked.appendChild(el('b', { text: H.scoreLabel(scale, scores[it.id]) })); }
           var err = el('p', { class: 'hyouka-err', role: 'alert', text: '⚠ まだ選んでいません', hidden: true });
+          var fst = firstOf();
+          var fv = fst && fst.scores && Object.prototype.hasOwnProperty.call(fst.scores, it.id) ? fst.scores[it.id] : null;
+          var firstLine = fst ? el('p', { class: 'hyouka-hint hyouka-first', 'data-first': it.id,
+            text: '一次評価: ' + (fv === H.NA ? '対象外' : (fv === null || fv === undefined ? '—' : String(fv))) }) : null;
           var seg = H.scaleButtons({ scale: scale, value: has ? scores[it.id] : null, naOk: it.naOk, disabled: !editable(), label: it.name,
             onChange: function (v) { pick(it.id, v); updateCatCounts(groups); } });
           var node = el('div', { class: 'hyouka-item', 'data-item': it.id }, [
@@ -118,7 +137,7 @@
             it.hint ? el('p', { class: 'hyouka-hint', text: '着眼点：' + it.hint }) : null,
             seg.node,
             el('div', { class: 'hyouka-ends', 'aria-hidden': 'true' }, [el('span', { text: scale[0].label }), el('span', { text: scale[4].label })]),
-            picked, err,
+            picked, firstLine, err,
           ]);
           rows[it.id] = { node: node, seg: seg, picked: picked, err: err };
           box.appendChild(node);
@@ -139,6 +158,16 @@
     function renderComments(box) {
       var v = startValues();
       var card = el('div', { class: 'card hyouka-comment' }, [el('h2', { text: 'コメント（任意）' })]);
+      var fst = firstOf();
+      if (fst) {
+        // 一次のコメント（読むだけ）。一次の欄の名前は上司評価と同じ
+        var fb = el('div', { id: 'hyouka-first-comments' }, [el('h3', { text: '一次評価のコメント' })]);
+        [fst.comment1, fst.comment2].forEach(function (t, i) {
+          fb.appendChild(el('p', { class: 'sub', text: LABELS[i] }));
+          fb.appendChild(el('p', { class: 'hyouka-quote', text: t || '（なし）' }));
+        });
+        card.appendChild(fb);
+      }
       [1, 2].forEach(function (n) {
         var id = 'hyouka-c' + n;
         var ta = el('textarea', { id: id, maxlength: String(COMMENT_MAX), rows: '4', disabled: !editable() });
@@ -227,9 +256,8 @@
         jumpTo(miss[0].id);
         return;
       }
-      var what = kind === 'self' ? '自己評価' : f.targetName + ' さんの上司評価';
       ui.dialog({
-        title: what + 'を提出します',
+        title: whatName() + 'を提出します',
         text: f.items.length + ' 項目すべて入っています。\n締切（' + H.dateLabel(f.period.endDate) + '）までは、直してもう一度提出できます。',
         dismiss: false,
         buttons: [{ label: '提出する', value: true, kind: 'primary' }, { label: '戻る', value: false }],
@@ -256,8 +284,12 @@
     $('hyouka-submit').addEventListener('click', onSubmit);
     $('hyouka-back').addEventListener('click', backHome);
 
-    var args = kind === 'boss' ? { kind: 'boss', targetId: targetId } : { kind: 'self' };
-    if (kind === 'boss' && !/^E\d{4,}$/.test(targetId)) {
+    if (!kind) {
+      ui.pageMessage('開く評価が分かりません。評価のホームから開いてください', 'error');
+      return MP.guard.enter({});
+    }
+    var args = isBoss ? { kind: kind, targetId: targetId } : { kind: 'self' };
+    if (isBoss && !/^E\d{4,}$/.test(targetId)) {
       ui.pageMessage('開く人が分かりません。評価のホームから開いてください', 'error');
       return MP.guard.enter({});
     }
