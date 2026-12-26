@@ -176,6 +176,12 @@
       });
     }
 
+    /** 施工内容・作業場所を、欄の幅に収まる字の大きさにする（出ている方だけ。幅が変わったときも呼ぶ） */
+    function fitAll() {
+      Array.prototype.forEach.call(document.querySelectorAll(view === 'form' ? '#entries input[type="text"]' : '#days .rp-what'), function (n) { ui.fitText(n); });
+    }
+    window.addEventListener('resize', fitAll);
+
     /** 一覧の行に出す、作業場所と施工内容（勤務が 2 つならつなぐ） */
     function whatOf(d) {
       return CR.fromSlots(d.row || {}).entries.map(function (e) { return [e.place, e.content].filter(Boolean).join(' '); }).filter(Boolean).join('・');
@@ -222,6 +228,7 @@
       if (data.employee.employeeId !== (me && me.employeeId)) q.push('employeeId=' + encodeURIComponent(data.employee.employeeId));
       toLeave.setAttribute('href', 'leave.html' + (q.length ? '?' + q.join('&') : ''));
       if (!form) renderList(); // 選んでいる日の印
+      fitAll();
     }
 
     /** 住所の #list を今の表示に合わせる（履歴は増やさない） */
@@ -300,7 +307,10 @@
       openMore();
       var filled = fillFromTasks();
       renderForm();
-      if (filled) ui.pageMessage('完了したタスクから施工内容を入れました' + (filled.cut ? '（長いため一部だけ）' : '') + '。確かめて保存してください', 'info');
+      if (filled) {
+        ui.pageMessage([filled.text ? '完了したタスクから施工内容を入れました。確かめて保存してください' : '',
+          filled.left.length ? leftText(filled.left) : ''].filter(Boolean).join('\n'), 'info');
+      }
       renderList();
       applyView();
     }
@@ -354,7 +364,7 @@
      * 完了したタスクを施工内容に入れる（タスクリストの計画 2-9）。入れる先は1つ: 日勤の勤務があれば日勤、無くて夜勤があれば夜勤、勤務が無ければ勤務1。
      * その施工内容が空のときだけ（別の勤務には回さない）。画面の上だけで、保存は本人が押す。
      * サーバーは本人が本人の日報を開いたときだけ completedTasks を返す。締めた期間・計算できない日・社員の画面を見ているときは入れない。
-     * 入れるのは、施工内容の字数に入る分だけ（CalcTask.reportFill。仕上げの計画 第1章）。返す値: 入れなければ null、入れたら { cut: 入れなかった・切ったものがあるか }
+     * 入れるのは、施工内容の字数に入る分だけ（CalcTask.reportFill。仕上げの計画 第1章）。文の途中では切らない。返す値: 入れるものが無ければ null、あれば { text: 入れた文, left: 入らなかった内容 }
      */
     function fillFromTasks() {
       var texts = data.completedTasks ? data.completedTasks[current.date] : null;
@@ -375,9 +385,15 @@
       var e = entries[target];
       if (String(e.content || '').trim() !== '') return null;
       var fill = window.CalcTask.reportFill(texts, data.rules.REPORT.CONTENT_MAX, CR.textLength);
-      if (fill.text === '') return null;
+      if (fill.text === '' && !fill.left.length) return null;
       e.content = fill.text; // 開くたびに同じものが入るので、書きかけにはしない（開いただけで「保存していない入力があります」と聞かない）
-      return { cut: fill.cut };
+      return fill;
+    }
+
+    /** 施工内容に入らなかったタスクの一言（元の文を見せる。多いときは 3 件まで） */
+    function leftText(left) {
+      return '完了したタスクの' + left.slice(0, 3).map(function (s) { return '「' + s + '」'; }).join('') + (left.length > 3 ? 'ほか ' + (left.length - 3) + ' 件' : '') +
+        'は、' + data.rules.REPORT.CONTENT_MAX + ' 字に収まらないため入れていません。短くして入れてください';
     }
 
     function renderForm() {
@@ -538,6 +554,7 @@
       var R = data.rules;
       lastCalc = null;
       counter('note', R.REPORT.NOTE_MAX);
+      fitAll();
       entries.forEach(function (e, i) {
         var id = 'e' + i;
         counter(id + '-content', R.REPORT.CONTENT_MAX);

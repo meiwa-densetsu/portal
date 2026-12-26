@@ -32,6 +32,8 @@
 .rp-quick { margin-bottom: var(--sp-3); }
 .rp-quick .btn { margin: 0; padding-left: var(--sp-2); padding-right: var(--sp-2); }
 .rp-leave { margin: 0 0 var(--sp-2); font-weight: 700; }
+/* iPhone は 16px より小さい欄を押すと画面が拡大するので、指の端末では打っている間だけ元の大きさに戻す */
+@media (pointer: coarse) { #entries input[type="text"]:focus { font-size: 16px !important; } }
 #entries .entry { background: var(--c-surface); margin-bottom: var(--sp-3); }
 .rp-more { margin-bottom: var(--sp-3); }
 .rp-more > summary { min-height: var(--tap); display: flex; align-items: center; justify-content: space-between; color: var(--c-primary); font-weight: 700; cursor: pointer; list-style: none; }
@@ -56,8 +58,10 @@
 .rp-days .rp-row.selected { background: var(--c-primary-weak); }
 .rp-days .day-date { min-width: 8.5em; }
 .rp-days .day-kind { min-width: 0; }
-.rp-what { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--c-sub); font-size: var(--fs-small); }
-.rp-days .day-state { margin-left: 0; font-weight: 700; white-space: nowrap; }
+/* 日付の下の行に 1 行で出す。長いときは字を縮める（ui.fitText。「…」で切らない） */
+.rp-what:empty { display: none; }
+.rp-what { flex: 0 0 100%; min-width: 0; box-sizing: border-box; order: 1; text-align: left; white-space: nowrap; color: var(--c-sub); font-size: var(--fs-small); }
+.rp-days .day-state { margin-left: auto; font-weight: 700; white-space: nowrap; }
 .rp-days .day-state.missing { background: var(--c-warn-weak); border: 1px solid var(--c-warn); border-radius: var(--radius); padding: 0 var(--sp-2); }
 
 /* ---------- 表（パソコン） ---------- */

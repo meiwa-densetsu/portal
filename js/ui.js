@@ -36,6 +36,25 @@
 
   function clear(node) { while (node.firstChild) node.removeChild(node.firstChild); return node; }
 
+  var fitCtx = null;
+  /**
+   * 1 行の文字が欄に収まるように、はみ出すときだけ字を小さくする（折り返さない・切らない。日報の施工内容。2026-12-26 ユーザー決定）。
+   * node … 入力欄か、文字だけの要素。width … 使える幅（省くと今の欄の幅。見えていない欄は何もしない）
+   */
+  function fitText(node, width) {
+    node.style.fontSize = '';
+    var text = node.tagName === 'INPUT' ? node.value : node.textContent;
+    if (!text) return;
+    var cs = window.getComputedStyle(node);
+    var room = (width || node.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)) - 2; // 2 … 端数の余裕
+    if (!(room > 0)) return;
+    if (!fitCtx) fitCtx = document.createElement('canvas').getContext('2d');
+    var size = parseFloat(cs.fontSize);
+    fitCtx.font = cs.fontWeight + ' ' + size + 'px ' + cs.fontFamily;
+    var need = fitCtx.measureText(text).width;
+    if (need > room) node.style.fontSize = Math.floor(size * room / need * 10) / 10 + 'px';
+  }
+
   /** 画面の上のお知らせ（#msg）。text が空なら消す。kind: error / info / warn / ok */
   function pageMessage(text, kind) {
     if (brokenNow && !brokenMsgOk) return; // 「読み込み直す」だけにした後は、遅れて届いた知らせで画面を戻さない（boot.js の知らせは brokenMessage で出す）
@@ -318,7 +337,7 @@
 
   MP.ui = {
     showBroken: showBroken, watchBroken: watchBroken, isBroken: isBroken, stopped: stopped, brokenMessage: brokenMessage, drawing: drawing,
-    $: $, el: el, clear: clear, pageMessage: pageMessage, showFlash: showFlash, fieldError: fieldError, clearFieldErrors: clearFieldErrors,
+    fitText: fitText, $: $, el: el, clear: clear, pageMessage: pageMessage, showFlash: showFlash, fieldError: fieldError, clearFieldErrors: clearFieldErrors,
     run: run, loadingLogo: loadingLogo, dialog: dialog, confirm: confirm, notice: notice, fmtDateTime: fmtDateTime, fmtTime: fmtTime, fmtDate: fmtDate,
     guessDeviceName: guessDeviceName, deviceSummary: deviceSummary, iosNotStandalone: iosNotStandalone,
   };

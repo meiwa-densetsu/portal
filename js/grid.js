@@ -97,6 +97,7 @@
       td.className = 'grid-cell grid-col-' + cols[c].kind + (st.cls ? ' ' + st.cls : '') + (canEdit(r, c) ? '' : ' readonly') +
         (inSel(r, c) ? ' in-sel' : '') + (r === sel.r2 && c === sel.c2 ? ' cur' : '');
       if (st.title) td.title = st.title; else td.removeAttribute('title');
+      if (o.fitText && cols[c].kind === 'text') MP.ui.fitText(td, o.fitText); // 長い文は字を縮めて全部見せる（日報の表だけ）
       td.setAttribute('aria-selected', inSel(r, c) ? 'true' : 'false');
       if (st.cls && /\berr\b/.test(st.cls)) td.setAttribute('aria-invalid', 'true'); else td.removeAttribute('aria-invalid');
     }

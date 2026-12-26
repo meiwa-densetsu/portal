@@ -22,6 +22,9 @@
   /** 文字の大きさと行の高さ（ポイント）。印刷の確かめで変えるときはここだけ（計画 2-2） */
   var SIZE = { font: 9, title: 14, titleRow: 22, row: 15, dayRow: 13.5, gap: 6 };
 
+  /** 施工内容の列の幅（全角の字数）。これより長い文は、列を広げずに、そのセルの字だけが縮んで収まる（export_book.js の shrinkToFit。2026-12-26 ユーザー決定） */
+  var CONTENT_COLS = 20;
+
   function letter(c) { return String.fromCharCode(64 + c); }
   function addr(r, c) { return letter(c) + r; }
   function md(date) { return Number(date.slice(5, 7)) + '/' + Number(date.slice(8, 10)); }
@@ -125,7 +128,7 @@
     rowHeights[lastDayRow + 1] = SIZE.gap;
     rowHeights[countRow + 1] = SIZE.gap;
 
-    // 列の幅（字数の上限が1行で入る幅。Excel の幅の単位 → 画素 = 幅 × 7 + 5。全角1字は文字の大きさ（ポイント）× 4/3 画素）
+    // 列の幅（字数の上限が1行で入る幅。施工内容だけは CONTENT_COLS 字まで。Excel の幅の単位 → 画素 = 幅 × 7 + 5。全角1字は文字の大きさ（ポイント）× 4/3 画素）
     var lim = o.limits || {};
     var charPx = SIZE.font * 4 / 3;
     var widthFor = function (chars) { return Math.round(((chars * charPx + 6 - 5) / 7) * 10) / 10; };
@@ -134,7 +137,7 @@
       var w = 5;
       if (c === COL.dow) w = 3.5;
       else if (c === COL.day + 5 || c === COL.night + 5) w = widthFor(lim.placeMax || 10);
-      else if (c === COL.day + 6 || c === COL.night + 6) w = widthFor(lim.contentMax || 20);
+      else if (c === COL.day + 6 || c === COL.night + 6) w = widthFor(Math.min(lim.contentMax || CONTENT_COLS, CONTENT_COLS));
       else if (c === COL.dept) w = widthFor(5);
       columns.push({ width: w });
     }

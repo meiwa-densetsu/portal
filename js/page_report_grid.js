@@ -129,6 +129,7 @@
     function createGrid() {
       buildColumns();
       grid = MP.grid.create(ui.$('grid'), {
+        fitText: 262, // 文字の列の中身の幅（style.css の .grid-col-text の最大 280px から左右の余白と線を引いた残り）
         columns: columns, rowCount: rows.length, rowHead: rowHead,
         value: function (i, c) { var col = columns[c]; return col.kind === 'calc' ? display(i, c) : rows[i].cur[col.key]; },
         display: display, editable: editable, cellState: cellState, change: ui.drawing(change), // 表を直したときの描き直しも包む
@@ -190,10 +191,10 @@
     /**
      * 完了したタスクを、施工内容が空の勤務に入れる（タスクリストの計画 2-9。1日ずつの画面と同じ決まり）。入れた日の数を返す。
      * 入れる先: 日勤の出社があれば昼、無くて夜勤の出社があれば夜、時刻が無ければ昼。その欄が空のときだけ。保存は本人が押す。
-     * 入れるのは、施工内容の字数に入る分だけ（CalcTask.reportFill。1 日ずつの画面と同じ計算）。返す値: { days: 入れた日の数, cutDays: そのうち一部だけの日の数 }
+     * 入れるのは、施工内容の字数に入る分だけ（CalcTask.reportFill。1 日ずつの画面と同じ計算）。文の途中では切らない。返す値: { days: 入れた日の数, leftDays: 入らないタスクのあった日の数 }
      */
     function fillFromTasks() {
-      var out = { days: 0, cutDays: 0 };
+      var out = { days: 0, leftDays: 0 };
       if (!data.completedTasks || MP.guard.viewing()) return out;
       if (data.closing && data.closing.closed) return out; // 締めた期間は入れない（管理者本人でも）
       rows.forEach(function (x, i) {
@@ -203,10 +204,10 @@
         var col = cur['昼_出社'] ? '昼_施工内容' : cur['夜_出社'] ? '夜_施工内容' : (cur['昼_開始'] || cur['昼_終了'] || cur['昼_退社'] || cur['夜_開始'] || cur['夜_終了'] || cur['夜_退社']) ? null : '昼_施工内容';
         if (!col || String(cur[col]).trim() !== '' || !rowEditable(i)) return;
         var fill = window.CalcTask.reportFill(texts, data.rules.REPORT.CONTENT_MAX, CR.textLength);
+        if (fill.left.length) out.leftDays++;
         if (fill.text === '') return;
         cur[col] = fill.text;
         out.days++;
-        if (fill.cut) out.cutDays++;
       });
       return out;
     }
@@ -373,7 +374,10 @@
       });
       var filled = fillFromTasks();
       ui.$('view').hidden = false;
-      if (filled.days) ui.pageMessage('完了したタスクから ' + filled.days + ' 日分の施工内容を入れました（黄色の行）' + (filled.cutDays ? '。うち ' + filled.cutDays + ' 日分は、長いため一部だけ' : '') + '。確かめて保存してください', 'info');
+      if (filled.days || filled.leftDays) {
+        ui.pageMessage([filled.days ? '完了したタスクから ' + filled.days + ' 日分の施工内容を入れました（黄色の行）。確かめて保存してください' : '',
+          filled.leftDays ? filled.leftDays + ' 日分に、' + data.rules.REPORT.CONTENT_MAX + ' 字に収まらないため入れていないタスクがあります。短くして入れてください' : ''].filter(Boolean).join('\n'), 'info');
+      }
       renderHead();
       analyzeAll();
       showNight = wantNight || hasNight(); // 夜の中身のある期間は、はじめから出す

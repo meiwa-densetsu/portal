@@ -70,6 +70,7 @@
    * 残りがそれより短いと、送り直しても時間切れになりやすく、待たせるだけになる
    */
   var RETRY_MIN_LEFT_MS = 15000;
+  var SLOW_RETRY = { 'portal.home': true }; // 遅く（10 秒より後に）切れても 1 回だけ送り直す処理（入口のホームだけ。2026-12-26 本番で 19 秒で切れた）
 
   /*
    * 読むだけの処理（書き込みをしない。同じ requestId で 2 回届いても結果が変わらない）。
@@ -147,6 +148,8 @@
     // token … 呼んだ側が確かめた token（確かめた後に保存領域を読み直さない。計画 stage4-board-plan.md 22-2）
     var env = { action: action, apiVersion: MP.config.API_VERSION, token: token, requestId: requestId, args: args || {} };
     if (viewAs) env.viewAs = viewAs.employeeId; // 社員の画面を見ているときだけ（計画 stage1-viewas-plan.md 1-1）
+    // 管理者のホームの目印: サーバーが「日報が抜けている人」の分の表を最初にまとめて読む（先読みだけに使う。古いサーバーは読み飛ばす。server/portal_todo.js）
+    if (action === 'portal.home' && !viewAs) { var mine = MP.store.me(); if (mine && mine.role === '管理者') env.hint = 'admin'; }
     var body = JSON.stringify(env);
     var info = { status: 0, host: '', redirected: false };
     return fetch(MP.config.EXEC_URL, {
@@ -182,7 +185,7 @@
   function retryable(action, fail) {
     if (!READ_ONLY[action] || !fail) return false;
     if (fail.kind === 'notJson' || fail.kind === 'badShape') return true;
-    return fail.kind === 'fetch' && fail.ms < RETRY_FAST_MS;
+    return fail.kind === 'fetch' && (fail.ms < RETRY_FAST_MS || SLOW_RETRY[action] === true);
   }
 
   /** 2 回とも駄目（または送り直さない処理で駄目）だったときの控えを残す（「詳しく」で出す） */

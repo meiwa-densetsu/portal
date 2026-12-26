@@ -399,31 +399,21 @@ var CalcTask = (function () {
   }
 
   /**
-   * 完了したタスクの内容を、日報の施工内容に入る分だけ入れる（仕上げの計画 第1章）。返す値: { text, cut（入れなかった・切ったものがある） }
-   * 先頭から順に、「、」でつないだ長さが max 以下のあいだ丸ごと足す。入らないものが出たらそこで止める（順番を変えない）。
-   * 1 件目から入らないときは、1 件目を max 字までに切って入れる。lengthOf: 長さの数え方（見た目の 1 文字。CalcReport.textLength）
+   * 完了したタスクの内容を、日報の施工内容に入る分だけ入れる（2026-12-26 ユーザー決定「途中で途切れない。枠に収まるものだけを入れる」）。
+   * 返す値: { text, left（入らなかった内容の一覧。元の文のまま） }
+   * 先頭から順に、「、」でつないだ長さが max 以下になるものだけを丸ごと足す。入らないものは飛ばして、後ろの入るものは入れる。文の途中では切らない。
+   * lengthOf: 長さの数え方（見た目の 1 文字。CalcReport.textLength）
    */
   function reportFill(contents, max, lengthOf) {
     var len = typeof lengthOf === 'function' ? lengthOf : function (s) { return Array.from(String(s)).length; };
     var list = (contents || []).map(str_).map(function (s) { return s.replace(/^[\s\u3000]+|[\s\u3000]+$/g, ''); }).filter(function (s) { return s !== ''; });
     var m = Math.floor(Number(max));
-    if (!list.length) return { text: '', cut: false };
-    if (!(m > 0)) return { text: '', cut: true };
-    var text = '', n = 0;
-    for (; n < list.length; n++) {
-      var next = text === '' ? list[n] : text + '、' + list[n];
-      if (len(next) > m) break;
-      text = next;
-    }
-    if (n === list.length) return { text: text, cut: false };
-    if (n === 0) {
-      var chars = Array.from(list[0]);
-      for (var k = 0; k < chars.length; k++) {
-        if (len(text + chars[k]) > m) break;
-        text += chars[k];
-      }
-    }
-    return { text: text, cut: true };
+    var text = '', left = [];
+    list.forEach(function (s) {
+      var next = text === '' ? s : text + '、' + s;
+      if (m > 0 && len(next) <= m) text = next; else left.push(s);
+    });
+    return { text: text, left: left };
   }
 
   /**

@@ -783,14 +783,23 @@ var CalcWorktime = (function () {
     return '{' + keys.map(function (k) { return JSON.stringify(k) + ':' + canonical_(v[k]); }).join(',') + '}';
   }
 
+  /**
+   * 照合値に使う決まり。施工内容の字数の上限は計算に関わらないので、初めの値（20）のまま数える
+   * （2026-12-26 に 30 へ増やしたとき、保存ずみの日報がすべて「計算し直しが必要」にならないように）
+   */
+  function forKey_(rules) {
+    if (!rules || !rules.REPORT || rules.REPORT.CONTENT_MAX === undefined) return rules;
+    return Object.assign({}, rules, { REPORT: Object.assign({}, rules.REPORT, { CONTENT_MAX: 20 }) });
+  }
+
   /** 計算の決まりを、キーを並べ替えた JSON の文字にする（保存して、同じ照合値で中身が違わないか比べる） */
   function rulesCanonical(rules) {
-    return canonical_(rules);
+    return canonical_(forKey_(rules));
   }
 
   /** 計算の決まりの照合値（FNV-1a 32bit、16進8桁）。短い目印。偶然の一致は rulesCanonical の比較で見つける */
   function rulesKey(rules) {
-    var text = canonical_(rules);
+    var text = canonical_(forKey_(rules));
     var h = 0x811c9dc5;
     for (var i = 0; i < text.length; i++) {
       h ^= text.charCodeAt(i);
