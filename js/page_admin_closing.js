@@ -2,6 +2,7 @@
  * 日報の締め（管理者だけ）。手順8。計画 docs/plans/stage1-step8-plan.md 2-5
  *
  * 1年（5/1〜4/30）の締めの期間を並べ、期間ごとに「締める」「解除する」。締める前に、未入力の出勤日のある社員を出す（report.admin.closingCheck）。
+ * ホームの「日報が抜けている人」から ?period=<期間ID> つきで開くと、その期間の行を見える所へ出して目立たせる（計画 ui-redesign-1-plan.md 1-5）。締める・解除は自動では動かさない
  * 締めは期間ごとに全員まとめて、解除はいつでも（2026-11-13 ユーザー決定）
  */
 (function () {
@@ -21,6 +22,43 @@
         ui.$('view').hidden = false;
         render();
       });
+    }
+
+    /** 住所の ?period=。「初めの日_終わりの日」の形で、どちらも実在する日のときだけ（ほんとうにある期間かは、サーバーの答えの periods にあるかで決める） */
+    function askedPeriod() {
+      var id = new URLSearchParams(window.location.search).get('period') || '';
+      var m = /^(\d{4}-\d{2}-\d{2})_(\d{4}-\d{2}-\d{2})$/.exec(id);
+      var real = function (d) { var t = new Date(d + 'T00:00:00Z'); return !isNaN(t.getTime()) && t.toISOString().slice(0, 10) === d; };
+      return m && real(m[1]) && real(m[2]) && m[1] <= m[2] ? { id: id, from: m[1], to: m[2] } : null;
+    }
+
+    function holds(d, want) { return d.periods.some(function (p) { return p.periodId === want.id; }); }
+
+    /**
+     * 初めの 1 回だけ、頼まれた期間を出す。今日の年度に無ければ、その期間の年度を読む。
+     * これからの期間・答えに無い期間・読めないときは、今日の年度のまま（誤りの文は出さない）
+     */
+    function openAsked(want) {
+      if (!data || !want || want.from > data.today) return undefined;
+      if (holds(data, want)) { point(want.id); return undefined; }
+      return ui.run(function () {
+        return MP.api.call('report.admin.closingList', { date: want.to }).then(function (res) {
+          if (!res.ok || !holds(res.data, want)) return;
+          data = res.data;
+          render();
+          point(want.id);
+        });
+      });
+    }
+
+    /** その期間の行を目立たせ、見える所へ動かし、見出しに移る */
+    function point(id) {
+      var li = ui.$('list').children[data.periods.map(function (p) { return p.periodId; }).indexOf(id)];
+      var title = li.querySelector('.item-title');
+      li.classList.add('closing-target');
+      title.tabIndex = -1;
+      li.scrollIntoView({ block: 'center' });
+      title.focus({ preventScroll: true });
     }
 
     function stateText(p) {
@@ -90,6 +128,6 @@
     ui.$('next').addEventListener('click', function () { ui.run(function () { return load(data.nextDate); }); });
 
     var today = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10); // 開く年度を決めるだけ
-    return load(today, true);
+    return load(today, true).then(function () { return openAsked(askedPeriod()); });
   });
 })();

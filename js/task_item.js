@@ -9,6 +9,7 @@
  *   MP.taskItem.row(e, data, o)   … 1件の行 <li>。[番号] [□] [急ぎ 内容 … 印] [〆]
  *        e: { kind: 'task' | 'plan' | 'mark', it, no }（plan = 定型タスクの予定。押せない行）
  *        o: { canCheck（□ を押せるか）, disabled, onCheck(it, done), onOpen(it, no) }
+ *   MP.taskItem.line(e, data, o)  … タスクリストの一覧の 1 行（計画 docs/plans/ui-redesign-2-tasks-plan.md 1-2）。[□] [名前 / 小さい字]。引数は row と同じ（番号は出さない）
  *   MP.taskItem.notice(n, o)      … 知らせの1件 <li>。o: { canDismiss, disabled, onDismiss(n) }
  */
 (function () {
@@ -62,6 +63,49 @@
     return ui.el('li', { class: 'tk-row ' + MP.taskView.cls(e) }, [ui.el('span', { class: 'tk-no', text: String(e.no) }), box, main]);
   }
 
+  /** 名前の下の小さい字（あるものだけ。row の印を減らさずに言葉にする） */
+  function subs(it, data) {
+    var ui = MP.ui, TV = MP.taskView, mdw = MP.taskSheet.mdw;
+    var warn = data.rules && typeof data.rules.deferWarn === 'number' ? data.rules.deferWarn : 3;
+    var open = it.state === '未完了', done = it.state === '完了';
+    var list = [];
+    var add = function (text, cls) { list.push(ui.el('span', { class: 'tk-sub' + (cls ? ' ' + cls : ''), text: text })); };
+    if (it.state === '取りやめ') add('取りやめ');
+    if (it.requester) add(it.requesterName + 'から');
+    if (it.fresh) add('新しい依頼', 'new');
+    var d = TV.due(it, data);
+    if (d) add((d.level === 'over' ? '〆過ぎ ' : '') + mdw(it.due) + (it.dueTime ? ' ' + Number(it.dueTime.slice(0, 2)) + ':' + it.dueTime.slice(3, 5) : '') + (d.level === 'over' ? '' : ' まで'), 'due-' + d.level);
+    if (it.recurring) add('くり返し');
+    if (it.remindTime && open) add(TV.remindMark(it));
+    if (it.hidden) add('🔒');
+    if (it.deferCount >= warn && open) add('先送り ' + it.deferCount + ' 回', 'warn');
+    if (it.consult) add('相談中');
+    if (it.note && done) add(it.note);
+    return list.length ? ui.el('span', { class: 'tk-subs' }, list) : null;
+  }
+
+  function line(e, data, o) {
+    var ui = MP.ui;
+    var it = e.it;
+    if (e.kind !== 'task') { // 先送りの印・定型タスクの予定: 見えるだけ（□ もボタンも無い）
+      var plan = e.kind === 'plan';
+      return ui.el('li', { class: 'tk-row ' + (plan ? 'tk-plan' : 'tk-mark') }, [ui.el('span', { class: 'tk-main-ro' }, [
+        ui.el('span', { class: 'tk-text', text: plan ? MP.taskView.planText(it) : '→' + md(it.to) + 'へ先送り ' + it.content + (it.hidden ? ' 🔒' : '') }),
+        plan ? ui.el('span', { class: 'tk-subs' }, [ui.el('span', { class: 'tk-sub', text: 'くり返しの予定' })]) : null])]);
+    }
+    var done = it.state === '完了';
+    var box = o.canCheck
+      ? ui.el('button', { type: 'button', class: 'tk-check' + (done ? ' on' : ''), 'aria-label': (done ? '未完了に戻す: ' : '完了にする: ') + it.content, 'data-id': it.taskId, disabled: o.checkDisabled,
+        on: { click: function () { o.onCheck(it, done); } } }, [ui.el('span', { class: 'tk-box', text: done ? '✓' : '' })])
+      : ui.el('span', { class: 'tk-box-ro', text: done ? '✓' : it.state === '取りやめ' ? '—' : '・' });
+    var hot = it.urgency !== '通常' && it.state === '未完了';
+    var main = ui.el('button', { type: 'button', class: 'tk-main', 'aria-label': 'くわしく: ' + it.content, 'aria-haspopup': 'dialog', 'data-id': it.taskId, disabled: o.disabled, on: { click: function () { o.onOpen(it); } } }, [
+      ui.el('span', { class: 'tk-text' }, [hot ? ui.el('span', { class: 'tk-urg', text: it.urgency + ' ' }) : null, it.content, it.pending ? MP.taskView.PENDING_MARK : '']),
+      subs(it, data),
+    ]);
+    return ui.el('li', { class: 'tk-row ' + MP.taskView.cls(e) }, [box, main]);
+  }
+
   function notice(n, o) {
     var ui = MP.ui;
     var text = n.kind === 'done'
@@ -75,5 +119,5 @@
     return ui.el('li', { class: 'notice-item notice-' + n.kind }, kids);
   }
 
-  MP.taskItem = { due: due, tags: tags, row: row, notice: notice, shortName: shortName };
+  MP.taskItem = { due: due, tags: tags, row: row, line: line, notice: notice, shortName: shortName };
 })();

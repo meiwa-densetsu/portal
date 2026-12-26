@@ -52,7 +52,7 @@
           if (d.row['夜_施工内容']) lines.push('施工内容（夜）: ' + d.row['夜_施工内容']);
           if (d.row['備考']) lines.push('備考: ' + d.row['備考']);
         }
-        var head = [el('span', { class: 'day-date', text: dateLabel(d) }), el('span', { class: 'day-state', text: d.state === 'work' ? '実働 ' + fmt(d.row['実働']) : d.state === 'workless' ? '勤務なし' : '未入力' })];
+        var head = [el('span', { class: 'day-date', text: dateLabel(d) }), el('span', { class: 'day-state', text: d.state === 'work' ? '実働 ' + fmt(d.row['実働']) : d.state === 'workless' ? '勤務なし' : d.plain ? '' : '未入力' })]; // plain … 入れていない日を知らせない部署の日（計画 ui-redesign-1-plan.md 第3章）
         var box = data.allowCopy && copyable(d)
           ? el('label', { class: 'check' }, [el('input', { type: 'checkbox', class: 'pick', value: d.date })].concat(head))
           : el('div', { class: 'item-title' }, head);

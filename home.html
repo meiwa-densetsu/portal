@@ -10,106 +10,119 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" href="icons/favicon-32.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="css/style.css?v=35">
-<script src="js/boot.js?v=35" defer></script>
-<script src="js/sw_register.js?v=35" defer></script>
-<script src="js/config.js?v=35" defer></script>
-<script src="js/store.js?v=35" defer></script>
-<script src="js/ui.js?v=35" defer></script>
-<script src="js/api.js?v=35" defer></script>
-<script src="js/report.js?v=35" defer></script>
-<script src="js/guard.js?v=35" defer></script>
-<script src="gen/calc_task.js?v=35" defer></script>
-<script src="js/remind.js?v=35" defer></script>
-<script src="js/portal_text.js?v=35" defer></script>
-<script src="js/leave_view.js?v=35" defer></script>
-<script src="js/page_home.js?v=35" defer></script>
+<link rel="stylesheet" href="css/style.css?v=36">
+<link rel="stylesheet" href="css/home.css?v=36">
+<script src="js/boot.js?v=36" defer></script>
+<script src="js/sw_register.js?v=36" defer></script>
+<script src="js/config.js?v=36" defer></script>
+<script src="js/store.js?v=36" defer></script>
+<script src="js/ui.js?v=36" defer></script>
+<script src="js/api.js?v=36" defer></script>
+<script src="js/report.js?v=36" defer></script>
+<script src="js/guard.js?v=36" defer></script>
+<script src="gen/calc_task.js?v=36" defer></script>
+<script src="js/remind.js?v=36" defer></script>
+<script src="js/portal_text.js?v=36" defer></script>
+<script src="js/page_home.js?v=36" defer></script>
 </head>
 <body hidden>
 <header id="topbar" class="topbar" hidden></header>
 <main class="wrap wide">
 <div id="msg" class="msg error" role="alert" hidden></div>
 <div id="home" hidden>
-  <h1>ホーム</h1>
-  <div id="leave-banner" class="msg info leave-banner" hidden></div>
-  <!-- 段階4: 社内ポータル（安否確認・受付・お知らせ・リンク。計画 stage4-board-plan.md 第3-1節）。中身は page_home.js が portal.home の答え（か端末の控え）から作る -->
-  <div id="portal-safety" class="card safety-card" role="alert" hidden></div>
-  <div id="portal-forms" class="card" hidden>
-    <h2>受付</h2>
-    <ul id="form-list" class="list"></ul>
-  </div>
-  <div id="portal-posts" class="card" hidden>
-    <h2>お知らせ</h2>
-    <ul id="post-list" class="list"></ul>
-    <div class="menu"><a class="btn" href="board.html">お知らせをすべて見る</a></div>
-  </div>
-  <div id="portal-links" class="card" hidden>
-    <h2>リンク</h2>
-    <div id="link-list" class="menu cols"></div>
-  </div>
-  <p id="portal-stale" class="sub" hidden>前に開いたときの内容です。新しい内容を読み込んでいます…</p>
-  <!-- 人事評価の入口（計画 hyouka-plan.md 2-3）。portal.home の本物の答えの hyouka.show のときだけ出す。端末の控えには入れない -->
-  <div id="hyouka-entry" class="card" hidden>
-    <h2>人事評価</h2>
-    <div class="menu"><a class="btn" id="hyouka-entry-link" href="hyouka_home.html">人事評価</a></div>
-  </div>
-  <div class="card">
-    <h2>日報</h2>
-    <div class="menu"><a class="btn primary" href="report.html">日報を入れる</a></div>
-    <div class="menu"><a class="btn" href="share.html">日報を見せる・見せてもらう</a></div>
-    <div class="menu"><a class="btn" href="leave.html">休暇（休みの申請・残り）</a></div>
-  </div>
-  <div class="card">
-    <h2>タスクリスト</h2>
-    <div class="menu cols">
-      <a class="btn primary" href="tasks.html">タスクリスト</a>
-      <a class="btn" href="task_requests.html">依頼したタスク</a>
-      <a class="btn" href="task_recurring.html">定型タスク</a>
+  <h1 class="home-sr">ホーム</h1>
+  <!-- 並びと置き場所は計画 docs/plans/ui-redesign-1-plan.md 第1章。今日やること・お知らせ・リンクの中身は page_home.js が portal.home の答え（か端末の控え）から作る -->
+  <div class="home-grid" id="home-grid">
+    <div class="home-main">
+      <section id="todo" class="home-card" hidden>
+        <h2 id="todo-title" tabindex="-1">今日やること</h2>
+        <ul id="todo-list" class="home-rows"></ul>
+        <div role="status">
+          <p id="portal-stale" class="home-state" hidden>読み込んでいます…</p>
+          <p id="todo-empty" class="home-state" hidden>今日やることはありません</p>
+          <p id="todo-fail" class="home-state" hidden></p>
+        </div>
+        <div id="todo-retry-box" class="home-retry" hidden><button type="button" id="todo-retry" class="btn">もう一度</button></div>
+        <ul id="todo-notes" class="home-rows" hidden></ul>
+      </section>
+      <div class="home-tiles">
+        <a class="btn primary" href="report.html">日報を入れる</a>
+        <a class="btn" href="tasks.html">タスクリスト</a>
+        <a class="btn" href="leave.html">休みの申請・残り</a>
+      </div>
+      <section id="manager-menu" class="home-card" hidden>
+        <h2>部署の仕事</h2>
+        <a class="home-li" href="manager.html">部署の日報の一覧</a>
+        <a class="home-li" href="admin_safety.html">部署の安否確認の一覧</a>
+      </section>
     </div>
-  </div>
-  <div class="card">
-    <h2>自分の設定</h2>
-    <div class="menu cols">
-      <a class="btn" href="devices.html">端末を追加する</a>
-      <a class="btn" href="password.html">パスワードを変える</a>
-      <a class="btn" href="my_numbers.html">保険の番号を見る</a>
-    </div>
-  </div>
-  <div id="manager-menu" class="card" hidden>
-    <h2>部長</h2>
-    <div class="menu"><a class="btn" href="manager.html">部署の日報の一覧</a></div>
-  </div>
-  <div id="admin-menu" class="card" hidden>
-    <h2>管理者</h2>
-    <div class="menu cols">
-      <a class="btn" href="report.html">社員の日報</a>
-      <a class="btn" href="manager.html">部署の日報の一覧</a>
-      <a class="btn" href="admin_legal.html">法律上の時間外の目安</a>
-      <a class="btn" href="admin_closing.html">日報の締め</a>
-      <a class="btn" href="admin_changes.html">日報の修正履歴</a>
-      <a class="btn" href="admin_export.html">出勤簿の Excel</a>
-      <a class="btn" href="admin_task_export.html">タスクリストの Excel</a>
-      <a class="btn" href="admin_employees.html">社員の管理</a>
-      <a class="btn" href="admin_departments.html">部署の管理</a>
-      <a class="btn" href="admin_calendars.html">会社カレンダー</a>
-      <a class="btn" href="admin_employee_calendar.html">社員ごとの入れ替え</a>
-      <a class="btn" href="admin_devices.html">端末とロックの管理</a>
-      <a class="btn" href="admin_pay.html" id="admin-pay-link" hidden>給与の目安</a>
-      <a class="btn" href="admin_leave.html">休暇の管理</a>
-      <a class="btn" href="admin_leave_start.html">休暇の使い始め</a>
-    </div>
-  </div>
-  <div id="portal-manager-menu" class="card" hidden>
-    <h2>安否確認</h2>
-    <div class="menu"><a class="btn" href="admin_safety.html">部署の安否確認の一覧</a></div>
-  </div>
-  <div id="portal-admin-menu" class="card" hidden>
-    <h2>社内ポータルの管理</h2>
-    <div class="menu cols">
-      <a class="btn" href="admin_board.html">お知らせの管理</a>
-      <a class="btn" href="admin_links.html">リンク集の管理</a>
-      <a class="btn" href="admin_forms.html">受付の管理</a>
-      <a class="btn" href="admin_safety.html">安否確認</a>
+    <!-- 管理者の仕事: スマホは押した種類だけ開く。幅 700 以上は page_home.js が開いたままにする -->
+    <section id="admin-menu" class="home-admin" hidden>
+      <h2>管理者の仕事</h2>
+      <div class="home-groups">
+        <details class="home-group">
+          <summary>毎月の仕事</summary>
+          <div class="home-group-body">
+            <a class="home-li" href="admin_closing.html">日報の締め</a>
+            <a class="home-li" href="admin_export.html">出勤簿の Excel</a>
+            <a class="home-li" href="admin_pay.html" id="admin-pay-link" hidden>給与の目安</a>
+            <a class="home-li" href="admin_legal.html">残業の上限チェック（目安）</a>
+          </div>
+        </details>
+        <details class="home-group">
+          <summary>日報・タスクを見る</summary>
+          <div class="home-group-body">
+            <a class="home-li" href="report.html">社員の日報</a>
+            <a class="home-li" href="manager.html">部署の日報の一覧</a>
+            <a class="home-li" href="admin_changes.html">日報の修正履歴</a>
+            <a class="home-li" href="admin_task_export.html">タスクリストの Excel</a>
+          </div>
+        </details>
+        <details class="home-group">
+          <summary>休み</summary>
+          <div class="home-group-body">
+            <a class="home-li" href="admin_leave.html">休暇の管理</a>
+            <a class="home-li" href="admin_leave_start.html">休暇の使い始め</a>
+          </div>
+        </details>
+        <details class="home-group" id="portal-admin-menu">
+          <summary>社内への連絡</summary>
+          <div class="home-group-body">
+            <a class="home-li" href="admin_safety.html">安否確認</a>
+            <a class="home-li" href="admin_board.html">お知らせを書く</a>
+            <a class="home-li" href="admin_forms.html">出欠・アンケートを作る</a>
+            <a class="home-li" href="admin_links.html">リンク集</a>
+          </div>
+        </details>
+        <details class="home-group">
+          <summary>会社の設定</summary>
+          <div class="home-group-body">
+            <a class="home-li" href="admin_employees.html">社員</a>
+            <a class="home-li" href="admin_departments.html">部署</a>
+            <a class="home-li" href="admin_calendars.html">会社カレンダー</a>
+            <a class="home-li" href="admin_employee_calendar.html">社員ごとの休みの入れ替え</a>
+            <a class="home-li" href="admin_devices.html">スマホ・パソコンとロック</a>
+          </div>
+        </details>
+      </div>
+    </section>
+    <div class="home-side" id="home-side">
+      <section class="home-card">
+        <h2>そのほか</h2>
+        <a class="home-li" href="board.html">お知らせ</a>
+        <div id="portal-posts" hidden><ul id="post-list" class="home-rows home-posts"></ul></div>
+        <a class="home-li" href="share.html">日報を見せる・見せてもらう</a>
+        <div id="portal-forms" hidden><ul id="form-list" class="home-rows"></ul></div>
+        <div id="portal-links" hidden><div id="link-list"></div></div>
+        <!-- 人事評価の入口（計画 hyouka-plan.md 2-3）。portal.home の本物の答えの hyouka.show のときだけ出す。端末の控えには入れない -->
+        <div id="hyouka-entry" hidden><a class="home-li" id="hyouka-entry-link" href="hyouka_home.html">人事評価</a></div>
+      </section>
+      <section class="home-card">
+        <h2>自分の設定</h2>
+        <a class="home-li" href="devices.html"><span>スマホ・パソコンを追加する<small>機種変更は、古いスマホがあるうちに</small></span></a>
+        <a class="home-li" href="password.html">パスワードを変える</a>
+        <a class="home-li" href="my_numbers.html">保険の番号を見る</a>
+      </section>
     </div>
   </div>
   <p id="app-version" class="sub" hidden></p>

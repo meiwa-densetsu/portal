@@ -158,7 +158,7 @@
       return h.from <= date && date <= h.to && (!deptId || h.deptId === deptId || h.deptId === ALL);
     }).map(function (h) { return { kind: 'handover', h: h }; });
     (data.memos || []).filter(function (m) { return m.date === date && m.content; })
-      .forEach(function (m) { out.push({ kind: 'memo', h: { content: m.content, deptName: ALL, authorName: m.updatedBy || '', from: m.date, to: m.date } }); });
+      .forEach(function (m) { out.push({ kind: 'memo', h: { content: m.content, deptName: ALL, authorName: m.updatedBy || '', from: m.date, to: m.date, recordVersion: m.recordVersion } }); });
     return out;
   }
 

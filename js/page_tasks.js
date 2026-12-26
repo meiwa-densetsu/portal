@@ -1,16 +1,18 @@
 /*
  * タスクリスト（計画 docs/plans/stage2-tasklist-plan.md 2-8・改善の計画 docs/plans/stage2-tasklist-v2-plan.md）
  *
- * パソコン: 月の表（列 = 番号・担当〔選んだ部署の人〕・申し送り。行 = 日付ごとのタスク＋新しいタスクの空きの行。1マス = 1件）。日報の表と同じ部品（grid.js）
- * スマホ: 日付を選んで、人ごとの欄（自分を先に）。1件を1行に（□ で完了・行を押すとメニュー）。終わったものはたたむ
- * 上に 申し送り・依頼したタスクの知らせ（完了・相談。✕ で消す）・部署のまとめ（部長と管理者）
+ * 画面の形は計画 docs/plans/ui-redesign-2-tasks-plan.md（2026-12-26 の作り直し）
+ * パソコン: 月の表（列 = 日付・担当〔選んだ部署の人〕・申し送り。1マス = 1件）と、右の操作パネル（幅 900 未満は、上の 1 行の［操作］→ シート）。日報の表と同じ部品（grid.js）
+ * スマホ: 日付ごとの一覧。自分のタスク・ほかの人。□ で完了・名前を押すと下から出るシート。終わったものは 6 件からたたむ
+ * 上に お知らせ（完了・相談・申し送り）の黄色の行。そのほかの機能は「…」の中
  * 送り方: すべての操作を1つの順番待ちの列で送る（前の答えが返ってから次。答えの版を使う）。通信の結果が分からないときは同じ requestId で送り直す。
  *         CONFLICT（ほかの人が直した）のときは自分の入力を残し、「最新を読む」「自分の入力をもう一度送る」を選べる
- *         「見た」「✕」は版を上げない印なので、列を通さずに送る
+ *         「見た」「見ました」は版を上げない印なので、列を通さずに送る
  *         月の表の空きのマスに 1 件打って足すときは、保存を待たずに「保存中」の仮のタスクを出して続けて打てる（答えが来たら本物に差し替える。月は読み直さない）
  *         月の表でタスクのマスを空にする（選んで Backspace・Delete）と、確かめてから消す
  *         消した後は 10 秒「元に戻す」の帯を出す（task.restore。計画 docs/plans/stage2-task-undo-delete-plan.md 第3章）
- * 表示の計算（並び・締め切りの印・部署の人・まとめ）は task_view.js、入力のダイアログは task_dialogs.js
+ *         先送りの後は 5 秒「元に戻す」の帯を出す（task.state の op: 'undefer'。サーバーが rules.canUndefer を返すときだけ）
+ * 表示の計算（並び・締め切りの印・部署の人・まとめ）は task_view.js、1 件への操作の一覧・追加の中身は task_sheet.js、入力のダイアログは task_dialogs.js
  */
 (function () {
   'use strict';
@@ -19,8 +21,11 @@
     var CT = window.CalcTask;
     var TV = MP.taskView;
     var TD = MP.taskDialogs;
+    var TS = MP.taskSheet;
     var DOW = ['日', '月', '火', '水', '木', '金', '土'];
     var VIEW_KEY = 'mp_tasks_view', DEPT_KEY = 'mp_tasks_dept', TEXT_KEY = 'mp_tasks_text';
+    var HO_KEY = 'mp_tasks_ho_seen'; // 見た申し送り（「ID:版」だけ。文は入れない）
+    document.body.classList.add('tasks-v3'); // この画面だけの見た目（css/tasks.css）
     var UNDO_MS = 5000;
     var UNDO_DELETE_MS = 10000; // 消した後の帯（ユーザー決定 2026-11-16 Q2: A 10 秒）。時計は、その回の消すがすべて終わってから数える
     // 二つの姿（計画 stage2-task-speed-plan.md 3-1）: base = サーバーの姿（読んだ答え・操作の返事。月の表で打った仮のタスクも入る）、
@@ -36,6 +41,7 @@
     var openDone = {};     // スマホ: 終わったものを開いている人の欄
     var rows = [];         // 表の行: [{ date, idx, first, count }]
     var cols = [];         // 表に出している人
+    var tableCols = [];    // 表の列の定義（gridCols）。列の数字の意味は colOf・indexOfCol を通す
     var queue = [];        // 送る操作の列
     var sending = false;
     var current = null;    // 送っている最中の操作
@@ -44,7 +50,7 @@
     var rebuildTyped = null; // 打って足した後、表を作り直すのを待っている間の「打ったマス」{ r, c }
     var failed = null;     // CONFLICT などで止まった操作 { op, message }
     var seenSent = {};     // 「見た」を送ったタスク（タスクID:版）
-    var undo = null;       // 帯: 完了にした直後 { kind: 'complete', taskId, timer }／消した直後 { kind: 'delete', batch, timer }
+    var undo = null;       // 帯: 完了にした直後 { kind: 'complete', taskId, timer }／消した直後 { kind: 'delete', batch, timer }／先送りした直後 { kind: 'defer', op, taskId, from, to, timer }／知らせだけ { kind: 'note', timer }
     var latestBatch = null; // いちばん新しい「消す」の束（確かめの窓で「消す」を押した回ごと。{ done: [消せた分], ops: [消すの操作] }）
     var explicitMonth = false, firstLoad = true;
     // 前に開いたときの内容（控え）を先に出す（計画 stage2-switch-speed-plan.md 1-3）
@@ -74,10 +80,11 @@
     /** 読み込みの間は、月の移動・新しくする・表の編集を止める */
     function setLoading(v) {
       loading = v;
-      ['prev', 'next', 'reload', 'day-prev', 'day-next', 'add-btn', 'day-today', 'add-detail', 'request-btn', 'handover-add'].forEach(function (id) { ui.$(id).disabled = v; });
+      ['prev', 'next', 't-today', 'day-prev', 'day-next', 'day-label', 'day-today', 'add-btn'].forEach(function (id) { ui.$(id).disabled = v; });
       if (grid) grid.setLocked(v);
       if (mode === 'table' && grid) updateTools(); // 操作のボタンも止める（Codex 実装3回目 medium）
-      Array.prototype.forEach.call(document.querySelectorAll('#day-list button, #handovers button, #notices button'), function (b) { b.disabled = v || sending; });
+      Array.prototype.forEach.call(document.querySelectorAll('#day-list button'), function (b) { b.disabled = v || sending; });
+      if (data) drawNews();
     }
 
     /**
@@ -113,7 +120,7 @@
         }
         firstLoad = false;
         // 開いたときと違うログインで読んだ（ほかのタブでログインし直した）: この画面は前の人のつもりのままなので、入口からやり直す（1-2。戻るで戻ったときの pageshow と同じ）
-        if (openedAs && r.res.sentMark && r.res.sentMark !== openedAs) { window.location.reload(); return false; }
+        if (openedAs && r.res.sentMark && r.res.sentMark !== openedAs) { loading = true; window.location.reload(); return false; } // 止めたまま（列の残りを、替わった人のログインで送らない）
         freshMark = r.res.sentMark || '';
         base = r.res.data;
         if (stalePast) { day = null; stalePast = false; } // 前の日の控えの後: 選んでいる日を最新の「タスクの今日」に選び直す（計画 1-2）
@@ -126,6 +133,7 @@
         rebuildView();
         saveView(); // 描く前に（描くと「依頼を見た印」の通信が始まることがある）
         adopt(keep);
+        if (wantNews) { wantNews = false; if (newsParts().length) openNews(); } // ホームの「頼んだタスクの知らせ」から来た（#notice）
         if (hadFocus && mode === 'table' && grid) grid.focus(); // 表の中で打っていたら、押し直さずに続けて打てるように
         if (TIMING && timing.fresh === null) {
           timing.fresh = now();
@@ -134,6 +142,9 @@
           renderTiming();
         }
         return true;
+      }).then(function (ok) {
+        if (!loading && queue.length) pump(); // 読み込みの間に窓で決まった操作（enqueueKept）を送る。読めなかったときも
+        return ok;
       });
     }
 
@@ -198,7 +209,6 @@
     /** data（本物の答え・控え）を画面に出す。日と部署を決めてから描く。keep = 月の表の位置と選んでいるマスを保つ（同じ月の読み直し） */
     function adopt(keep) {
       ui.$('view').hidden = false;
-      ui.$('to-export').hidden = !MP.guard.isAdmin(me) || viewing();
       if (!day || day.slice(0, 7) !== ym) day = data.taskToday.slice(0, 7) === ym ? data.taskToday : data.from;
       shownDay = day;
       if (deptId === null) { // 初めは端末に覚えた部署。無ければ自分の部署（部署が無い人は全員）
@@ -362,84 +372,93 @@
     function shownPeople() { return TV.people(data, deptId, me.employeeId); }
 
     function render() {
+      var table = mode === 'table';
+      document.body.classList.toggle('tk-list-mode', !table);
       ui.$('month-label').textContent = Number(data.month.slice(0, 4)) + '年' + Number(data.month.slice(5, 7)) + '月';
-      renderDeptBar();
-      if (mode === 'table') renderTable(); else renderList();
-      ui.$('table-pane').hidden = mode !== 'table';
-      ui.$('list-pane').hidden = mode === 'table';
-      ui.$('add-tools').hidden = viewing();
-      ui.$('plan-more').hidden = data.planMore !== true; // 定型タスクの予定を上限で切ったとき（計画 stage2-task-plan-ahead-plan.md 3-2）
-      renderNotify();
+      ui.$('month-nav').hidden = !table;
+      ui.$('day-nav').hidden = table;
+      ui.$('table-pane').hidden = !table;
+      ui.$('list-pane').hidden = table;
+      ui.$('add-foot').hidden = viewing();
+      if (table) { ui.$('day-today').hidden = true; renderTable(); }
+      else { panelSig = null; ui.clear(ui.$('panel')); renderList(); } // 見えないパネルのボタンを残さない（シートのボタンと id が重ならないように）
+      ui.$('plan-more').hidden = data.planMore !== true; // くり返しタスクの予定を上限で切ったとき（計画 stage2-task-plan-ahead-plan.md 3-2）
       renderSide();
       renderQueue();
-      sendSeen();
+      sendSeen(table ? null : shownMine);
     }
 
-    // ------------------------------------------------------------------ 部署の切り替え・申し送り・知らせ・まとめ
+    // ------------------------------------------------------------------ お知らせ（黄色の行）・申し送り・部署のまとめ・「…」
 
-    function renderDeptBar() {
-      var bar = ui.clear(ui.$('dept-bar'));
-      bar.hidden = !data.departments.length;
-      var chip = function (id, name) {
-        return ui.el('button', { type: 'button', class: 'btn chip' + (deptId === id ? ' primary' : ''), text: name, 'aria-pressed': deptId === id ? 'true' : 'false',
-          on: { click: function () { deptId = id; put(DEPT_KEY, id); jumpToday = false; render(); } } });
-      };
-      data.departments.forEach(function (d) { bar.appendChild(chip(d.deptId, d.name)); });
-      bar.appendChild(chip('', '全員'));
+    function button(label, fn, kind) { return ui.el('button', { type: 'button', class: 'btn' + (kind ? ' ' + kind : ''), text: label, disabled: sending || loading, on: { click: fn } }); }
+
+    /** 申し送りの「見ました」（端末だけに覚える。共有のログインでは端末に残さず、この画面を開いている間だけ。計画 ui-redesign-2-tasks-plan.md 1-6） */
+    var seenMem = {};
+    function readSeen() {
+      if (MP.store.tokenShared()) return seenMem;
+      try { return JSON.parse(got(HO_KEY) || '{}') || {}; } catch (e) { return {}; }
+    }
+    function markSeen(x) {
+      var next = TS.hoMark(readSeen(), me.employeeId, x, data.taskToday);
+      if (MP.store.tokenShared()) seenMem = next; else put(HO_KEY, JSON.stringify(next));
+    }
+    /** 黄色の行に出す申し送り（見ている日・部署の、まだ見ていないもの。社員の画面を見ている間は印を使わず全部） */
+    function newHandovers() { return TS.hoUnseen(TV.handovers(data, deptId, day), viewing() ? {} : readSeen(), me.employeeId, data.taskToday); }
+
+    function newsParts() {
+      var n = function (kind) { return data.notices.filter(function (x) { return (x.kind === 'done') === (kind === 'done'); }).length; };
+      var done = n('done'), consult = n('consult'), ho = newHandovers().length;
+      return [done ? '完了の知らせ ' + done + ' 件' : '', consult ? '相談 ' + consult + ' 件' : '', ho ? '申し送り ' + ho + ' 件' : ''].filter(Boolean);
     }
 
-    /** 申し送り・知らせ・部署のまとめ（選んでいる日・部署のもの） */
+    /** 黄色の行と、開いているお知らせの窓（選んでいる日・部署が変わった・見た・読み直したとき） */
     function renderSide() {
-      // 申し送り
-      ui.$('handover-title').textContent = '申し送り（' + (deptId ? deptName(deptId) : '全員') + '・' + md(day) + '）';
-      var ul = ui.clear(ui.$('handovers'));
-      var list = TV.handovers(data, deptId, day);
-      list.forEach(function (x) {
-        var h = x.h;
-        var who = x.kind === 'memo' ? '前のメモ' + (h.authorName ? '・' + h.authorName : '')
-          : h.deptName + '・' + (h.from === h.to ? md(h.from) : md(h.from) + '〜' + md(h.to)) + '・' + h.authorName + ' ' + ui.fmtDateTime(h.at);
-        var kids = [ui.el('div', { class: 'handover-text', text: h.content }), ui.el('div', { class: 'sub', text: who })];
-        if (x.kind === 'handover' && h.canEdit && !viewing()) {
-          kids.push(ui.el('div', { class: 'item-actions' }, [button('直す', function () { handoverOp(h); })]));
-        }
-        ul.appendChild(ui.el('li', { class: 'handover-item' }, kids));
-      });
-      if (!list.length) ul.appendChild(ui.el('li', { class: 'sub', text: 'この日の申し送りはありません' }));
-      ui.$('handover-add').hidden = viewing();
-      renderNotices();
-      // 部署のまとめ（部長・管理者だけ。その人に見えるタスクから数える）
-      var box = ui.$('summary-box');
-      box.hidden = !isBoss();
-      if (isBoss()) {
-        ui.$('summary-title').textContent = '部署のまとめ（' + (deptId ? deptName(deptId) : '全員') + '・' + md(day) + '）';
-        var t = ui.clear(ui.$('summary'));
-        t.appendChild(ui.el('thead', {}, [ui.el('tr', {}, ['名前', '残り', '締め切り過ぎ', '先送り ' + data.rules.deferWarn + ' 回以上'].map(function (h) { return ui.el('th', { scope: 'col', text: h }); }))]));
-        var body = ui.el('tbody');
-        TV.summary(data, deptId, day).forEach(function (s) {
-          body.appendChild(ui.el('tr', {}, [
-            ui.el('th', { scope: 'row', class: 'name' }, [ui.el('button', { type: 'button', class: 'btn link-btn', text: s.name, on: { click: function () { jumpTo(s.employeeId); } } })]),
-            ui.el('td', { text: s.open + ' 件' }),
-            ui.el('td', { class: s.over ? 'missing' : '', text: s.over + ' 件' }),
-            ui.el('td', { class: s.deferred ? 'missing' : '', text: s.deferred + ' 件' }),
-          ]));
-        });
-        t.appendChild(body);
-      }
+      var parts = newsParts();
+      ui.$('news').hidden = !parts.length;
+      ui.$('news').textContent = parts.join('・') + ' ›';
+      drawNews();
     }
 
-    function renderNotices() {
-      var box = ui.$('notice-box');
+    /** 申し送り 1 件の中身（お知らせの窓・申し送りの窓・表の横のパネルが使う）。edit(h) … ［直す］を押したとき */
+    function handoverParts(x, edit) {
+      var h = x.h;
+      var who = x.kind === 'memo' ? '前のメモ' + (h.authorName ? '・' + h.authorName : '')
+        : h.deptName + '・' + (h.from === h.to ? md(h.from) : md(h.from) + '〜' + md(h.to)) + '・' + h.authorName + ' ' + ui.fmtDateTime(h.at);
+      var acts = x.kind === 'handover' && h.canEdit && !viewing() ? [button('直す', function () { edit(h); })] : [];
+      return { text: ui.el('div', { class: 'handover-text', text: h.content }), who: ui.el('div', { class: 'sub', text: who }), acts: acts };
+    }
+
+    var newsWin = null;
+    function openNews() {
+      if (newsWin) return;
+      var ul = ui.el('ul', { id: 'notices', class: 'news-list' });
+      newsWin = TS.open({ title: 'お知らせ', body: ul });
+      newsWin.done.then(function (h) { newsWin = null; if (h) handoverOp(h); });
+      drawNews();
+    }
+    function drawNews() {
+      if (!newsWin || !newsWin.el) return;
       var ul = ui.clear(ui.$('notices'));
-      box.hidden = !data.notices.length;
+      var blocked = loading || sending || queue.length > 0 || !!failed; // ほかの操作を送っている間は押せない（今までと同じ）
       data.notices.forEach(function (n) {
-        ul.appendChild(MP.taskItem.notice(n, { canDismiss: !viewing(), disabled: loading || sending || !!failed, onDismiss: dismiss }));
+        var text = n.kind === 'done' ? n.ownerName + 'さんが「' + n.content + '」を完了しました' + (n.text ? '（一言: ' + n.text + '）' : '')
+          : n.ownerName + 'さん「' + n.text + '」（タスク: ' + n.content + '）';
+        ul.appendChild(ui.el('li', { class: 'notice-item notice-' + n.kind }, [
+          ui.el('div', { class: 'notice-text', text: (n.kind === 'done' ? '【完了】' : '【相談】') + text }), ui.el('div', { class: 'sub', text: ui.fmtDateTime(n.at) }),
+          viewing() ? null : ui.el('div', { class: 'item-actions' }, [ui.el('button', { type: 'button', class: 'btn', text: '見ました', 'aria-label': '見ました: ' + n.content, disabled: blocked, on: { click: function () { dismiss(n); } } })]),
+        ]));
       });
-      var more = ui.$('notice-more');
-      more.hidden = !data.noticeMore;
-      more.textContent = data.noticeMore ? 'ほか ' + data.noticeMore + ' 件は「依頼したもの」の画面で確かめられます' : '';
+      newHandovers().forEach(function (x) {
+        var p = handoverParts(x, function (h) { newsWin.pick(h); });
+        p.text.insertBefore(document.createTextNode('【申し送り・' + (x.kind === 'memo' ? '前のメモ' : x.h.deptName) + '】'), p.text.firstChild);
+        var acts = viewing() ? [] : [ui.el('button', { type: 'button', class: 'btn', text: '見ました', 'aria-label': '見ました: 申し送り', disabled: loading, on: { click: function () { markSeen(x); renderSide(); } } })].concat(p.acts);
+        ul.appendChild(ui.el('li', { class: 'handover-item' }, [p.text, p.who, acts.length ? ui.el('div', { class: 'item-actions' }, acts) : null]));
+      });
+      if (data.noticeMore) ul.appendChild(ui.el('li', { id: 'notice-more', class: 'sub', text: 'ほか ' + data.noticeMore + ' 件は「自分が依頼したもの」の画面で確かめられます' }));
+      if (!ul.querySelector('.notice-item, .handover-item')) newsWin.pick(null); // 全部見た
     }
 
-    /** 知らせの ✕。版を上げない印なので列を通さずに送る。もう変わっていた知らせ（skipped）があれば読み直す */
+    /** 知らせの「見ました」。版を上げない印なので列を通さずに送る。もう変わっていた知らせ（skipped）があれば読み直す */
     function dismiss(n) {
       // ほかの操作を送っている間・止まっている間は押せない（古い表示に対する操作を並べて送らない。Codex 実装1回目 low）
       if (loading || sending || queue.length || failed || viewing()) return;
@@ -451,16 +470,99 @@
         if (base) base.notices = base.notices.filter(function (x) { return !(x.taskId === n.taskId && x.kind === n.kind && x.stamp === n.stamp); });
         rebuildView();
         if (res.data.skipped && res.data.skipped.length) { if (!sending && !queue.length) reloadNow(); return; }
-        renderNotices();
+        renderSide();
       });
     }
 
-    /** 自分に来た新しい依頼を「見た」にする（出したものだけ・1回だけ）。印はこの画面を読み直すまで出したまま */
-    function sendSeen() {
+    /** この日の申し送り（全部。見たものも） */
+    function openHandovers() {
+      var win = null;
+      var list = TV.handovers(data, deptId, day);
+      var ul = ui.el('ul', { id: 'handovers', class: 'news-list' }, list.map(function (x) {
+        var p = handoverParts(x, function (h) { win.pick({ h: h }); });
+        return ui.el('li', { class: 'handover-item' }, [p.text, p.who, p.acts.length ? ui.el('div', { class: 'item-actions' }, p.acts) : null]);
+      }));
+      if (!list.length) ul.appendChild(ui.el('li', { class: 'sub', text: 'この日の申し送りはありません' }));
+      var kids = [ul];
+      if (!viewing()) kids.push(ui.el('button', { type: 'button', id: 'handover-add', class: 'btn primary block', text: '申し送りを書く', disabled: loading, on: { click: function () { win.pick({ h: null }); } } }));
+      win = TS.open({ title: '申し送り（' + (deptId ? deptName(deptId) : '全員') + '・' + md(day) + '）', body: ui.el('div', {}, kids) });
+      return win.done.then(function (v) { if (v && !loading) return handoverOp(v.h); });
+    }
+
+    /** 部署のまとめ（部長・管理者だけ。その人に見えるタスクから数える）。名前を押すと、その人の欄へ */
+    function openSummary() {
+      var win = null;
+      var body = ui.el('tbody', {}, TV.summary(data, deptId, day).map(function (s) {
+        return ui.el('tr', {}, [
+          ui.el('th', { scope: 'row', class: 'name' }, [ui.el('button', { type: 'button', class: 'btn link-btn', text: s.name, on: { click: function () { win.pick(s.employeeId); } } })]),
+          ui.el('td', { text: s.open + ' 件' }),
+          ui.el('td', { class: s.over ? 'missing' : '', text: s.over + ' 件' }),
+          ui.el('td', { class: s.deferred ? 'missing' : '', text: s.deferred + ' 件' }),
+        ]);
+      }));
+      var head = ui.el('thead', {}, [ui.el('tr', {}, ['名前', '残り', '締め切り過ぎ', '先送り ' + data.rules.deferWarn + ' 回以上'].map(function (h) { return ui.el('th', { scope: 'col', text: h }); }))]);
+      win = TS.open({ title: '部署のまとめ（' + (deptId ? deptName(deptId) : '全員') + '・' + md(day) + '）', body: ui.el('div', { class: 'manager-scroll' }, [ui.el('table', { id: 'summary', class: 'summary-table' }, [head, body])]) });
+      return win.done.then(function (id) { if (id) jumpTo(id); });
+    }
+
+    /** リマインダーの通知（パソコンのポップアップ）の状態と、許可のボタン（v3 計画 3-4）。許可はボタンを押したときにだけ聞く */
+    function openNotify() {
+      var state = ui.el('p', { id: 'notify-state', class: 'sub', role: 'status' });
+      var btn = ui.el('button', { type: 'button', id: 'notify-btn', class: 'btn primary block', text: 'パソコンに通知を出す' });
+      var draw = function () {
+        var p = MP.remind.permission();
+        state.textContent = p === 'granted' ? 'この端末では、リマインダーの時刻に通知（ポップアップ）も出します。ポータルを開いている間だけ出ます。'
+          : p === 'denied' ? '通知はブラウザの設定で止められています。出したいときは、ブラウザのアドレス欄の左の印から、このページの「通知」を許可してください。リマインダーは画面の上の帯で知らせます。'
+          : p === 'default' ? 'リマインダーは画面の上の帯で知らせます。パソコンでは、下のボタンで通知（ポップアップ）も出せます。ポータルを開いている間だけ出ます。'
+          : 'この端末では通知（ポップアップ）は使えません。リマインダーは、ポータルを開いている間、画面の上の帯で知らせます。';
+        btn.hidden = p !== 'default';
+      };
+      btn.addEventListener('click', function () { MP.remind.ask().then(draw); });
+      draw();
+      return TS.open({ title: '通知の設定', body: ui.el('div', { id: 'notify-box' }, [state, btn]) }).done;
+    }
+
+    /** 「…」（計画 ui-redesign-2-tasks-plan.md 1-7） */
+    function openMore() {
+      var win = null, table = mode === 'table', write = !viewing();
+      var item = function (id, text, fn, off) { return ui.el('button', { type: 'button', id: id, class: 'menu-item', text: text, disabled: !!off, on: { click: function () { win.pick(fn); } } }); };
+      var link = function (id, text, href) { return ui.el('a', { id: id, class: 'menu-item', href: href, text: text }); };
+      var kids = [
+        table ? item('to-list', '日付ごとの一覧で見る', function () { setMode('list'); }) : item('to-table', '月の表で見る', function () { setMode('table'); }),
+        link('to-requests', '自分が依頼したもの', 'task_requests.html'),
+        link('to-recurring', '毎週・毎月のくり返しタスク', 'task_recurring.html'),
+        item('to-handovers', '申し送り（この日 ' + TV.handovers(data, deptId, day).length + ' 件）', openHandovers),
+        data.departments.length ? item('to-dept', '見る部署を変える（今: ' + (deptId ? deptName(deptId) : '全員') + '）', deptOp) : null,
+        isBoss() ? item('to-summary', '部署のまとめ', openSummary) : null,
+        write ? item('import-btn', 'まとめて取り込む', importOp, loading) : null,
+        write && MP.remind ? item('to-notify', '通知の設定', openNotify) : null,
+        table ? null : item('text-mode', textMode === 'clip' ? '長い内容を全部出す' : '長い内容を 1 行にする', function () { textMode = textMode === 'clip' ? 'wrap' : 'clip'; put(TEXT_KEY, textMode); renderList(); }),
+        item('reload', '最新にする', function () { if (!sending && !loading) reloadNow(); }, loading || sending),
+        MP.guard.isAdmin(me) && write ? link('to-export', 'Excel に出す', 'admin_task_export.html') : null,
+      ];
+      win = TS.open({ title: 'そのほか', body: ui.el('div', { id: 'more-menu' }, kids) });
+      return win.done.then(function (fn) { if (typeof fn === 'function') return fn(); });
+    }
+
+    function setMode(m) { mode = m; if (!day) day = shownDay; put(VIEW_KEY, m); jumpToday = m === 'table'; render(); }
+
+    function deptOp() {
+      return TD.dept({ departments: data.departments, deptId: deptId }).then(function (v) {
+        if (!v) return;
+        deptId = v.deptId; put(DEPT_KEY, deptId); jumpToday = false; render();
+      });
+    }
+
+    /**
+     * 自分に来た新しい依頼を「見た」にする（出したものだけ・1回だけ）。印はこの画面を読み直すまで出したまま。
+     * shown … 一覧で、実際に見える形で描いた自分のタスク（renderList の shownMine）。月の表では null（表に描いた月の自分の分）
+     */
+    function sendSeen(shown) {
       // サーバーへ書く処理なので、読み込みの間（控えを出している間も）は送らない。読み終わった後の render でもう一度呼ばれる
       if (viewing() || !data || loading) return;
-      var mine = data.items.filter(function (i) { return i.fresh && i.owner === me.employeeId && (mode === 'table' || i.date === day); })
-        .filter(function (i) { return !seenSent[i.taskId + ':' + i.recordVersion]; });
+      if (!shown && indexOfCol('p:' + me.employeeId) < 0) return; // 月の表でほかの部署を見ていて、自分の列が無い（見ていない）
+      var mine = (shown || data.items.filter(function (i) { return i.owner === me.employeeId; }))
+        .filter(function (i) { return i.fresh && !seenSent[i.taskId + ':' + i.recordVersion]; });
       if (!mine.length) return;
       mine.forEach(function (i) { seenSent[i.taskId + ':' + i.recordVersion] = true; });
       var max = data.rules.seenMax || 100;
@@ -479,8 +581,8 @@
     /** 部署のまとめの名前を押した: その人の欄へ */
     function jumpTo(employeeId) {
       if (mode === 'table') {
-        var c = cols.map(function (p) { return p.employeeId; }).indexOf(employeeId);
-        if (c >= 0 && grid) { var s = grid.selection(); grid.select(s.r2, c + 1); grid.focus(); updateTools(); }
+        var c = indexOfCol('p:' + employeeId);
+        if (c >= 0 && grid) { var s = grid.selection(); grid.select(s.r2, c); grid.focus(); updateTools(); }
         return;
       }
       openCards[employeeId] = true;
@@ -490,6 +592,16 @@
     }
 
     // ------------------------------------------------------------------ 月の表
+
+    /**
+     * 列の定義（日付の列の右から）。列の数字の意味は、ここからだけ引く（固定の足し引きを書かない。
+     * 列を足したり外したりしても、別の人のマスに書かないため。計画 ui-redesign-2-tasks-plan.md 1-4）
+     */
+    function gridCols() { return cols.map(function (p) { return { kind: 'person', key: 'p:' + p.employeeId, person: p }; }).concat([{ kind: 'handover', key: 'handover' }]); }
+    /** 列の数字 → 意味（定義に無い列は null） */
+    function colOf(c) { return tableCols[c] || null; }
+    /** 意味（'p:' + 社員ID・'handover'）→ 列の数字（無ければ -1） */
+    function indexOfCol(key) { return tableCols.map(function (x) { return x.key; }).indexOf(key); }
 
     function calcRows(people) {
       var out = [];
@@ -504,6 +616,7 @@
 
     function buildRows() {
       cols = shownPeople();
+      tableCols = gridCols();
       rows = calcRows(cols);
     }
 
@@ -527,17 +640,19 @@
       return last >= 0 ? last : fallback;
     }
 
-    /** 表のマス: 0 列目 = 番号、1〜 = 担当、最後 = 申し送り */
+    /** 表のマス。列の意味は colOf から（定義に無い列は、何も無いマス） */
     function cellOf(r, c) {
-      var row = rows[r];
-      if (c === 0) return { kind: 'no', n: row.idx < row.count ? row.idx + 1 : 0 };
-      if (c === cols.length + 1) return { kind: 'memo', date: row.date, first: row.first };
-      var owner = cols[c - 1];
+      var row = rows[r], col = colOf(c);
+      if (!row || !col) return { kind: 'none' };
+      if (col.kind === 'handover') return { kind: 'memo', date: row.date, first: row.first };
+      var owner = col.person;
       var list = entriesOf(owner.employeeId, row.date);
       if (row.idx < list.length) return list[row.idx];
       if (row.idx === list.length) return { kind: 'empty', owner: owner, date: row.date };
       return { kind: 'none' };
     }
+    /** その列が自分の列か */
+    function isMyCol(c) { var col = colOf(c); return !!col && col.key === 'p:' + me.employeeId; }
 
     function memoText(date) {
       return TV.handovers(data, deptId, date).map(function (x) { return (x.kind === 'memo' ? '〔前のメモ〕' : '') + x.h.content.replace(/\n/g, ' '); }).join(' ／ ');
@@ -547,12 +662,15 @@
     function renderTable(typed) {
       var keep = grid ? grid.selection() : null;
       var at = keep && rows[keep.r2] ? { date: rows[keep.r2].date, idx: rows[keep.r2].idx } : null;
+      var keepKey = keep && colOf(keep.c2) ? colOf(keep.c2).key : ''; // 列は番号でなく「だれの列か」で引き継ぐ（部署を替えると、同じ番号が別の人になる）
       var sc0 = ui.$('grid').querySelector('.grid-scroll');
       var top0 = sc0 ? sc0.scrollTop : 0, left0 = sc0 ? sc0.scrollLeft : 0;
       buildRows();
-      var columns = [{ key: 'no', label: '番', kind: 'calc' }];
-      cols.forEach(function (p) { columns.push({ key: p.employeeId, label: p.name + (p.employeeId === me.employeeId ? '（自分）' : '') + (p.active ? '' : '（利用停止）'), kind: 'text' }); });
-      columns.push({ key: 'memo', label: '申し送り', kind: 'text' });
+      var columns = tableCols.map(function (col) {
+        if (col.kind === 'handover') return { key: col.key, label: '申し送り', kind: 'text' };
+        var p = col.person;
+        return { key: col.key, label: p.name + (p.employeeId === me.employeeId ? '（自分）' : '') + (p.active ? '' : '（利用停止）'), kind: 'text' };
+      });
       grid = MP.grid.create(ui.$('grid'), {
         columns: columns,
         rowCount: rows.length,
@@ -567,7 +685,6 @@
         },
         display: function (r, c) {
           var x = cellOf(r, c);
-          if (x.kind === 'no') return x.n ? String(x.n) : '';
           if (x.kind === 'task' || x.kind === 'mark' || x.kind === 'plan') return TV.cellText(x, data);
           if (x.kind === 'memo') return x.first ? memoText(x.date) : '';
           return '';
@@ -578,7 +695,7 @@
           // タスクのマスは、送っている間も直せる・消せる（3-8）。完了の送り待ちのタスクも（版は送る直前に base から取る）
           if (x.kind === 'task') return !failed && !x.it.pending && x.it.can.edit;
           if (x.kind === 'empty') return !failed && x.owner.active; // 空きのマスは、前の保存を待たずに続けて打てる
-          return false; // 番号・申し送り（申し送りは上の欄で書く・直す）・空きの下
+          return false; // 申し送り（右のパネルか「…」で書く・直す）・空きの下
         },
         key: keyOf,
         // マスの先頭のチェック（4-3）。タスクのマスで、一覧と同じく完了にできるときだけ
@@ -596,13 +713,13 @@
         editEnd: function () { if (rebuildAfterEdit) { rebuildAfterEdit = false; rebuildSoon(null); } },
         cellState: function (r, c) {
           var x = cellOf(r, c), row = rows[r];
-          var edge = (row.first ? ' blk-top' : '') + (row.idx % 2 ? ' stripe' : '') + (c >= 1 && c <= cols.length && cols[c - 1].employeeId === me.employeeId ? ' mine' : '');
+          var edge = (row.first ? ' blk-top' : '') + (row.idx % 2 ? ' stripe' : '') + (isMyCol(c) ? ' mine' : '');
           if (x.kind === 'task' || x.kind === 'mark' || x.kind === 'plan') {
             var d = x.kind === 'task' ? TV.due(x.it, data) : null;
-            return { cls: TV.cls(x) + edge + (d ? ' due-' + d.level : ''), title: TV.fullText(x, data) };
+            return { cls: TV.cls(x) + edge + (d ? ' due-' + d.level : ''), title: TV.fullText({ kind: x.kind, it: x.it, no: 0 }, data) };
           }
           if (x.kind === 'memo') return { cls: 'tk-memo' + edge, title: x.first ? memoText(x.date) : '' };
-          return { cls: (x.kind === 'no' ? 'tk-no' : '') + edge };
+          return { cls: edge };
         },
         change: onGridChange,
         notify: function (text, kind) { if (muteCleared && text.indexOf('空にしました') >= 0) return; ui.pageMessage(text, kind || 'warn'); },
@@ -612,16 +729,24 @@
       if (jumpToday) {
         jumpToday = false;
         goToDayInTable(day);
-      } else if (keep && keep.c2 < columns.length) {
+      } else if (keep) {
+        var c = indexOfCol(keepKey);
+        if (c < 0) c = homeCol(); // その人の列が無くなった
         // 選んでいたマスを引き継ぐ（同じ日・同じ段。行が増えたり減ったりしても、ずれない）
         var r = typed && keep.r2 === typed.r + 1 && keep.c2 === typed.c ? keep.r2 : rowFor(at, keep.r2);
         if (r < rows.length) {
-          grid.select(r, keep.c2);
+          grid.select(r, c);
           if (sc) { sc.scrollTop = top0; sc.scrollLeft = left0; }
         }
       }
       window.scrollTo(0, y);
       updateTools();
+    }
+
+    /** 初めに選ぶ列: 自分の列。自分のいない部署を見ているときは、打ち込めない申し送りの列（ほかの人の列を勝手に選ばない） */
+    function homeCol() {
+      var c = indexOfCol('p:' + me.employeeId);
+      return c >= 0 ? c : indexOfCol('handover');
     }
 
     /** 月の表で、その日の段へ動く（自分の列の1行目を選び、段の頭が表の箱の上に来る位置に） */
@@ -630,20 +755,20 @@
       var r = -1;
       for (var k = 0; k < rows.length; k++) if (rows[k].date === d && rows[k].first) { r = k; break; }
       if (r < 0) return;
-      var c = cols.map(function (p) { return p.employeeId; }).indexOf(me.employeeId);
-      grid.select(r, c >= 0 ? c + 1 : 1);
+      grid.select(r, homeCol());
       var sc = ui.$('grid').querySelector('.grid-scroll');
+      if (sc && !isMyCol(homeCol())) sc.scrollLeft = 0; // 右端の列を選んでも、初めの人から見せる
       var tr = ui.$('grid').querySelectorAll('tbody tr')[r];
       var head = ui.$('grid').querySelector('thead');
       if (sc && tr) sc.scrollTop = Math.max(0, tr.offsetTop - (head ? head.offsetHeight : 0));
     }
 
-    /** 表でマスを選んだ: その行の日を「選んでいる日」にして、申し送り・まとめを出し直す */
+    /** 表でマスを選んだ: その行の日を「選んでいる日」にして、お知らせの行とパネルを出し直す */
     function onSelect() {
       if (mode !== 'table' || !grid) return;
       var s = grid.selection();
       var d = rows[s.r2] ? rows[s.r2].date : day;
-      if (d !== day) { day = shownDay = d; renderSide(); sendSeen(); }
+      if (d !== day) { day = shownDay = d; renderSide(); sendSeen(null); }
       updateTools();
     }
 
@@ -773,145 +898,227 @@
       });
     }
 
-    /** 選んでいるセルのタスク（無ければ null） */
-    function selectedEntry() {
+    /** 選んでいるマスが 1 つだけなら、その中身（無ければ null） */
+    function selectedCell() {
       if (mode !== 'table' || !grid) return null;
       var s = grid.selection();
-      if (!rows[s.r2]) return null;
-      var x = cellOf(s.r2, s.c2);
-      return x.kind === 'task' || x.kind === 'mark' || x.kind === 'plan' ? x : null; // 予定も下の帯に全文を出す（道具のボタンはタスクだけ）
+      if (!rows[s.r2] || s.r1 !== s.r2 || s.c1 !== s.c2) return null;
+      return cellOf(s.r2, s.c2);
     }
-    function selectedTask() { var e = selectedEntry(); return e && e.kind === 'task' ? e.it : null; }
+
+    /** そのタスクでできることの一覧（シートとパネルで同じもの） */
+    function opsOf(it) {
+      return TS.ops(it, { viewing: viewing(), today: data.taskToday, rules: data.rules, up: !!TV.moveArgs(data, it, -1), down: !!TV.moveArgs(data, it, 1) });
+    }
+    /**
+     * 今は押せない操作か。完了・未完了に戻す・消すは、送っている間も押せる（列に積む。stage2-task-speed-plan.md 3-8）。
+     * まだ届いていない操作の対象のタスクの「消す」は押せない
+     */
+    function blockedOp(it, p) {
+      if (loading || failed || viewing()) return true;
+      if (p.id === 'delete') return pendingDelete(it.taskId);
+      return !p.quick && sending;
+    }
+    function titleOf(it) { return (it.urgency !== '通常' && it.state === '未完了' ? it.urgency + ' ' : '') + it.content; }
+
+    /** 選んでいるマスについて、右のパネル（幅 900 以上）と上の 1 行（900 未満）に出すもの */
+    function selModel() {
+      var s = grid.selection();
+      var row = rows[s.r2];
+      if (!row) return { kind: 'none', title: '', lines: [] };
+      if (s.r1 !== s.r2 || s.c1 !== s.c2) {
+        var n = 0;
+        for (var r = s.r1; r <= s.r2; r++) for (var c = s.c1; c <= s.c2; c++) if (rows[r] && cellOf(r, c).kind === 'task') n++;
+        return { kind: 'many', title: n + ' 件を選んでいます', lines: [viewing() ? 'Ctrl+C でコピーできます' : 'Backspace か Delete で消せます。Ctrl+C でコピーできます'] };
+      }
+      var x = cellOf(s.r2, s.c2);
+      if (x.kind === 'task') {
+        var list = opsOf(x.it);
+        return { kind: 'task', it: x.it, title: titleOf(x.it), lines: TS.info(x.it, data).concat(list.length || x.it.pending ? [] : ['見るだけです']), list: list };
+      }
+      if (x.kind === 'plan') return { kind: 'plan', title: TV.cellText(x, data), lines: [TS.mdw(row.date), '定型タスクの予定。当日にタスクとして入ります'] };
+      if (x.kind === 'mark') return { kind: 'mark', title: x.it.content, lines: [TS.mdw(row.date) + ' から ' + TS.mdw(x.it.to) + ' へ先送りした印です'] };
+      if (x.kind === 'memo') return { kind: 'memo', title: '申し送り　' + TS.mdw(row.date), lines: [], handovers: TV.handovers(data, deptId, row.date) };
+      if (x.kind === 'empty') {
+        var mine = x.owner.employeeId === me.employeeId;
+        var write = x.owner.active && !viewing();
+        return { kind: 'empty', owner: x.owner, mine: mine, write: write, title: TS.mdw(row.date) + (mine ? '' : '　' + x.owner.name),
+          lines: [!write ? '見るだけです' : mine ? 'そのまま文字を打つと足せます' : 'そのまま文字を打つと、' + x.owner.name + ' に依頼します'] };
+      }
+      return { kind: 'none', title: TS.mdw(row.date), lines: viewing() ? [] : ['1 つ上の空いているマスから足せます'] };
+    }
+
+    var panelSig = null, panelMore = false; // panelMore: 「ほかの操作」を開いたままにしておくか（続けて別のタスクを直せるように）
+    var wide = window.matchMedia('(min-width: 900px)');
+
+    /** パネルのボタンを押した後は、キーの入力先を表に戻す（続けて矢印で動ける） */
+    function backToGrid(p) {
+      return Promise.resolve(p).then(function () {
+        if (mode === 'table' && grid && !grid.isEditing() && !document.querySelector('dialog[open]')) grid.focus();
+      });
+    }
 
     function updateTools() {
-      var e = selectedEntry();
-      var it = e && e.kind === 'task' ? e.it : null;
-      var busy = sending || loading || !!failed || viewing();
-      var set = function (id, ok) { ui.$(id).disabled = busy || !ok; };
-      // 完了・未完了に戻す・消すは、送っている間も押せる（列に積む。3-8）。まだ届いていない操作の対象のタスクの「消す」は押せない
-      var quick = function (id, ok) { ui.$(id).disabled = loading || !!failed || viewing() || !ok; };
-      quick('t-complete', it && TV.canCheck(it, viewing()) && it.state === '未完了');
-      quick('t-reopen', it && TV.canCheck(it, viewing()) && it.state === '完了');
-      set('t-defer', it && it.can.defer && it.state === '未完了');
-      set('t-due', it && it.can.edit);
-      set('t-remind', it && it.can.remind);
-      set('t-cancel', it && it.can.cancel && it.state === '未完了');
-      set('t-uncancel', it && it.can.cancel && it.state === '取りやめ');
-      set('t-urgency', it && it.can.edit);
-      set('t-hide', it && it.can.edit);
-      set('t-note', it && it.can.note);
-      set('t-consult', it && it.can.consult);
-      set('t-up', it && it.can.move && !!TV.moveArgs(data, it, -1));
-      set('t-down', it && it.can.move && !!TV.moveArgs(data, it, 1));
-      quick('t-delete', it && it.can.del && !it.pending && !pendingDelete(it.taskId));
-      ui.$('t-today').disabled = loading;
-      ui.$('sel-info').textContent = e ? (e.kind === 'plan' ? '選んでいる予定: ' : '選んでいるタスク: ') + TV.fullText(e, data) : '';
+      var m = selModel();
+      var panel = ui.$('panel'), bar = ui.$('sel-bar');
+      panel.hidden = !wide.matches;
+      bar.hidden = wide.matches;
+      if (!wide.matches) {
+        panelSig = null;
+        ui.clear(panel);
+        ui.$('sel-info').textContent = m.title + (m.kind === 'task' || m.kind === 'plan' ? '' : m.lines.length ? '　' + m.lines[0] : '');
+        var open = ui.$('sel-open');
+        open.hidden = !(m.kind === 'task' || m.kind === 'plan' || m.kind === 'mark' || m.kind === 'memo' || (m.kind === 'empty' && m.write));
+        open.textContent = m.kind === 'empty' ? (m.mine ? 'くわしく足す' : 'くわしく依頼する') : m.kind === 'memo' ? '申し送り' : '操作';
+        open.disabled = loading;
+        return;
+      }
+      // 中身が同じなら作り直さない（矢印で動くたび・答えが届くたびに呼ばれる。押している途中のボタンを取り替えない）
+      var sig = JSON.stringify([m.kind, m.it ? m.it.taskId : '', m.title, m.lines, (m.list || []).map(function (p) { return [p.id, p.label, blockedOp(m.it, p)]; }),
+        (m.handovers || []).map(function (x) { return [x.h.handoverId || '', x.h.recordVersion, x.h.content]; }), m.write, loading, sending, viewing()]);
+      if (sig === panelSig) return;
+      panelSig = sig;
+      var had = panel.contains(document.activeElement) ? document.activeElement.id : '';
+      ui.clear(panel);
+      panel.appendChild(ui.el('h2', { id: 'panel-title', text: m.title }));
+      if (m.lines.length) panel.appendChild(TS.infoBox(m.lines));
+      if (m.kind === 'task') {
+        panel.appendChild(TS.buttons({ list: m.list, blocked: function (p) { return blockedOp(m.it, p); }, moreOpen: panelMore, onMore: function (v) { panelMore = v; },
+          onPick: function (p) { backToGrid(runOp(m.it, p)); } }));
+      } else if (m.kind === 'empty' && m.write) {
+        panel.appendChild(ui.el('div', { class: 'sheet-ops' }, [ui.el('button', { type: 'button', id: m.mine ? 'add-detail' : 'request-btn', class: 'btn primary block', text: m.mine ? 'くわしく足す' : 'くわしく依頼する', disabled: loading,
+          on: { click: function () { backToGrid(addDialog(m.owner.employeeId)); } } })]));
+      } else if (m.kind === 'memo') {
+        m.handovers.forEach(function (x) {
+          var p = handoverParts(x, function (h) { backToGrid(handoverOp(h)); });
+          panel.appendChild(ui.el('div', { class: 'sheet-info' }, [p.text, p.who, p.acts.length ? ui.el('div', { class: 'item-actions' }, p.acts) : null]));
+        });
+        if (!m.handovers.length) panel.appendChild(TS.infoBox(['この日の申し送りはありません']));
+        if (!viewing()) panel.appendChild(ui.el('div', { class: 'sheet-ops' }, [ui.el('button', { type: 'button', id: 'handover-add', class: 'btn primary block', text: '申し送りを書く', disabled: loading, on: { click: function () { backToGrid(handoverOp(null)); } } })]));
+      }
+      if (had && document.getElementById(had)) document.getElementById(had).focus();
     }
 
-    // ------------------------------------------------------------------ 日付ごとの一覧（スマホ）
+    // ------------------------------------------------------------------ 日付ごとの一覧
+
+    var shownMine = []; // 実際に見える形で描いた自分のタスク（「依頼を見た」を送る元。たたんだ中・ほかの人の欄は入れない）
+    var FOLD_MIN = 6;   // 終わったものは、この件数からたたむ（計画 ui-redesign-2-tasks-plan.md 1-2）
 
     function renderList() {
-      ui.$('day-label').textContent = dayLabel(day);
-      ui.$('text-mode').textContent = textMode === 'clip' ? '長い内容を全部出す' : '長い内容を1行で切る';
+      var today = data.taskToday;
+      ui.$('day-label').textContent = (day === today ? '今日 ' : '') + TS.mdw(day);
+      ui.$('day-today').hidden = !today || day === today;
       var box = ui.clear(ui.$('day-list'));
       box.className = 'day-list text-' + textMode;
-      shownPeople().forEach(function (p) { box.appendChild(card(p)); });
-      ui.$('add-box').hidden = viewing();
+      shownMine = [];
+      var others = [];
+      shownPeople().forEach(function (p) { if (p.employeeId === me.employeeId) box.appendChild(card(p, true)); else others.push(card(p, false)); });
+      if (others.length) box.appendChild(ui.el('section', { class: 'others', 'aria-label': 'ほかの人' }, [ui.el('h2', { text: 'ほかの人' })].concat(others)));
     }
 
-    /** 1人の欄。自分の欄はいつも開いている（残りは全部出す）。ほかの人の欄は見出しを押すと開く */
-    function card(p) {
-      var mine = p.employeeId === me.employeeId;
+    /** 1人の欄。自分の欄はいつも開いている（残りは全部出す）。ほかの人の欄は名前を押すと開く */
+    function card(p, mine) {
       var list = entriesOf(p.employeeId, day);
       var n = TV.counts(list);
       var open = mine || !!openCards[p.employeeId];
       var urgent = list.filter(function (e) { return e.kind === 'task' && e.it.state === '未完了' && e.it.urgency !== '通常'; }).length;
       var over = list.filter(function (e) { var d = e.kind === 'task' ? TV.due(e.it, data) : null; return d && d.level === 'over'; }).length;
-      var title = p.name + (mine ? '（自分）' : '') + (p.active ? '' : '（利用停止）');
-      var count = n.total ? '残り ' + n.open + ' ／ 全 ' + n.total + ' 件' : 'タスクなし';
       var planN = TV.planCount(list);
+      var count = n.open ? 'あと ' + n.open + ' 件' : n.total ? '全部終わりました' : mine && !planN ? '' : 'タスクなし';
       if (planN) count += '・予定 ' + planN;
       if (!mine && urgent) count += '・急ぎ ' + urgent;
       if (!mine && over) count += '・〆過ぎ ' + over;
+      var title = mine ? '自分のタスク' : p.name + (p.active ? '' : '（利用停止）');
       var head = mine
         ? ui.el('div', { class: 'person-head' }, [ui.el('span', { class: 'person-name', text: title }), ui.el('span', { class: 'person-count', text: count })])
         : ui.el('button', { type: 'button', class: 'person-head', 'aria-expanded': open ? 'true' : 'false',
-          on: { click: function () { openCards[p.employeeId] = !open; renderList(); } } },
-        [ui.el('span', { class: 'person-name', text: title }), ui.el('span', { class: 'person-count', text: count + (open ? '　▲' : '　▼') })]);
+          on: { click: function () { openCards[p.employeeId] = !open; renderList(); refocus('#card-' + p.employeeId + ' .person-head'); } } },
+        [ui.el('span', { class: 'person-name', text: title }), ui.el('span', { class: 'person-count', text: count + (open ? ' ▲' : ' ▼') })]);
       var sec = ui.el('section', { class: 'person-card' + (mine ? ' mine' : ''), id: 'card-' + p.employeeId, 'aria-label': title }, [head]);
       if (!open) return sec;
       var ul = ui.el('ul', { class: 'tk-list' });
+      var put1 = function (e) { ul.appendChild(rowOf(e)); if (mine && e.kind === 'task') shownMine.push(e.it); };
       var live = list.filter(function (e) { return e.kind === 'task' && e.it.state === '未完了'; });
-      // 定型タスクの予定は、残っているタスクの下に見出しを付けて出す（たたみの中には入れない。計画 stage2-task-plan-ahead-plan.md 3-2）
-      var plans = list.filter(function (e) { return e.kind === 'plan'; });
+      var plans = list.filter(function (e) { return e.kind === 'plan'; }); // くり返しタスクの予定は、残っているタスクの下（たたみの中には入れない）
       var rest = list.filter(function (e) { return e.kind !== 'plan' && !(e.kind === 'task' && e.it.state === '未完了'); });
-      live.forEach(function (e) { ul.appendChild(rowOf(e)); });
+      live.forEach(put1);
       if (!list.length) ul.appendChild(ui.el('li', { class: 'tk-empty sub', text: 'この日のタスクはありません' }));
       if (plans.length) {
         ul.appendChild(ui.el('li', { class: 'tk-plan-head sub', text: '当日に入る定型タスク（予定）' }));
-        plans.forEach(function (e) { ul.appendChild(rowOf(e)); });
+        plans.forEach(put1);
       }
-      if (rest.length) {
+      if (rest.length < FOLD_MIN) rest.forEach(put1);
+      else {
         var shown = !!openDone[p.employeeId];
         var done = rest.filter(function (e) { return e.kind === 'task' && e.it.state === '完了'; }).length;
-        var label = '✓ 完了 ' + done + ' 件' + (rest.length > done ? '・ほか ' + (rest.length - done) + ' 件' : '') + (shown ? '　▲' : '　▼');
+        var label = '完了したもの ' + done + ' 件' + (rest.length > done ? '・ほか ' + (rest.length - done) + ' 件' : '') + (shown ? ' ▲' : ' ▼');
         ul.appendChild(ui.el('li', { class: 'tk-fold' }, [ui.el('button', { type: 'button', class: 'fold-btn', text: label, 'aria-expanded': shown ? 'true' : 'false',
-          on: { click: function () { openDone[p.employeeId] = !shown; renderList(); } } })]));
-        if (shown) rest.forEach(function (e) { ul.appendChild(rowOf(e)); });
+          on: { click: function () { openDone[p.employeeId] = !shown; renderList(); refocus('#card-' + p.employeeId + ' .fold-btn'); if (mine) sendSeen(shownMine); } } })]));
+        if (shown) rest.forEach(put1);
       }
       sec.appendChild(ul);
       return sec;
     }
 
-    /** 1件の行: [番号] [□] [急ぎ 内容 … 印] [〆] 。□ は完了（押せる人だけ）、行を押すとメニュー */
+    /** 描き直して無くなったボタンの代わりに、同じ役目のボタンへフォーカスを戻す（ほかの所へ移っていたら動かさない） */
+    function refocus(selector) {
+      if (document.activeElement && document.activeElement !== document.body) return;
+      var e = document.querySelector(selector);
+      if (e) e.focus({ preventScroll: true });
+    }
+
+    /** 1件の行: [□] [名前 / 小さい字]。□ は完了（押せる人だけ）、名前を押すとシート */
     function rowOf(e) {
-      var it = e.it;
-      var canCheck = e.kind === 'task' && TV.canCheck(it, viewing());
-      return MP.taskItem.row(e, data, {
-        // チェックは送っている間も押せる（列に積む。3-8）。本文（メニュー）は今どおり送っている間は止める
-        canCheck: canCheck, disabled: sending || loading, checkDisabled: loading || !!failed,
-        onCheck: function (t, done) { stateOp(t, done ? 'reopen' : 'complete'); },
-        onOpen: function (t, no) { menu(t, no); },
+      return MP.taskItem.line(e, data, {
+        // チェックは送っている間も押せる（列に積む。3-8）。名前（シート）は今どおり送っている間は止める
+        canCheck: e.kind === 'task' && TV.canCheck(e.it, viewing()), disabled: sending || loading || !!failed, checkDisabled: loading || !!failed,
+        onCheck: function (t, done) { stateOp(t, done ? 'reopen' : 'complete'); refocus('.tk-check[data-id="' + t.taskId + '"]'); },
+        onOpen: openSheet,
       });
     }
 
-    function button(label, fn, kind) { return ui.el('button', { type: 'button', class: 'btn' + (kind ? ' ' + kind : ''), text: label, disabled: sending || loading, on: { click: fn } }); }
+    var sheetOps = null; // 開いているシート { it, list }
+    /** 開いているシートのボタンの「押せる・押せない」を今の様子に合わせる（送り終わった・止まった） */
+    function refreshSheet() {
+      if (!sheetOps) return;
+      sheetOps.list.forEach(function (p) { var e = document.getElementById('t-' + p.id); if (e) e.disabled = blockedOp(sheetOps.it, p); });
+    }
 
-    /** 行を押したときのメニュー（全文と、その人ができる操作だけ） */
-    function menu(it0, no) {
+    /** 名前を押したときのシート（全文と、その人ができる操作だけ） */
+    function openSheet(it0) {
       var it = findViewItem(it0.taskId) || it0;
-      var buttons = [];
-      var add = function (label, value, kind) { buttons.push({ label: label, value: value, kind: kind || '' }); };
-      if (!viewing()) {
-        if (it.can.complete && it.state === '未完了') add('完了にする', 'complete', 'primary');
-        if (it.can.complete && it.state === '完了') add('未完了に戻す', 'reopen');
-        if (it.can.note) add(it.note ? '完了の一言を直す' : '完了の一言を足す', 'note');
-        if (it.can.defer && it.state === '未完了') add('先送り', 'defer');
-        if (it.can.remind) add(it.remindTime ? 'リマインダーを直す' : 'リマインダーを付ける', 'remind');
-        if (it.can.edit) { add('締め切り', 'due'); add('急ぎの度合い', 'urgency'); add('内容を直す', 'content'); add(it.hidden ? '見せる（🔒 を外す）' : '隠す（🔒）', 'hide'); }
-        if (it.can.consult) add(it.consult ? '相談を直す' : '依頼した人に相談する', 'consult');
-        if (it.can.cancel && it.state === '未完了') add('取りやめ', 'cancel');
-        if (it.can.cancel && it.state === '取りやめ') add('取りやめから戻す', 'uncancel');
-        if (it.can.move && TV.moveArgs(data, it, -1)) add('上へ', 'up');
-        if (it.can.move && TV.moveArgs(data, it, 1)) add('下へ', 'down');
-        if (it.can.del) add('消す', 'delete', 'danger');
-      }
-      add('閉じる', null);
-      return ui.dialog({ title: 'タスク', text: TV.fullText({ kind: 'task', it: it, no: no }, data), buttons: buttons }).then(function (v) {
-        if (!v || loading) return;
-        if (v === 'complete' || v === 'reopen' || v === 'cancel' || v === 'uncancel') return stateOp(it, v);
-        if (v === 'defer') return deferOp(it);
-        if (v === 'due') return dueOp(it);
-        if (v === 'remind') return remindOp(it);
-        if (v === 'urgency') return urgencyOp(it);
-        if (v === 'content') return contentOp(it);
-        if (v === 'hide') return hideOp(it);
-        if (v === 'note') return noteOp(it);
-        if (v === 'consult') return consultOp(it);
-        if (v === 'up') return moveOp(it, -1);
-        if (v === 'down') return moveOp(it, 1);
-        if (v === 'delete') return deleteOp(it);
+      var list = opsOf(it);
+      var win = null;
+      var body = ui.el('div', {}, [TS.infoBox(TS.info(it, data).concat(list.length || it.pending ? [] : ['見るだけです']))]);
+      if (list.length) body.appendChild(TS.buttons({ list: list, blocked: function (p) { return blockedOp(it, p); }, onPick: function (p) { win.pick(p); } }));
+      win = TS.open({ title: titleOf(it), body: body });
+      sheetOps = { it: it, list: list };
+      return win.done.then(function (p) { sheetOps = null; return p ? runOp(it, p) : null; }).then(function () {
+        if (mode === 'list') refocus('.tk-main[data-id="' + it.taskId + '"]');
       });
+    }
+
+    /** シート・パネルの操作（p は TS.ops の 1 件）。窓を出すものは、終わったら終わる Promise を返す */
+    function runOp(it0, p) {
+      var it = findViewItem(it0.taskId);
+      if (loading || !it) return null; // 押すまでの間に無くなった
+      switch (p.id) {
+        case 'complete': case 'reopen': case 'cancel': case 'uncancel': return stateOp(it, p.id);
+        case 'next': return TD.deferCheck(it, p.to).then(function (to) { if (to) stateOp(it, 'defer', { to: to }); });
+        case 'defer': return deferOp(it);
+        case 'hot': return updateOp(it, { urgency: it.urgency === '通常' ? '急ぎ' : '通常' });
+        case 'consult': return consultOp(it);
+        case 'delete': return deleteOp(it);
+        case 'content': return contentOp(it);
+        case 'due': return dueOp(it);
+        case 'remind': return remindOp(it);
+        case 'urgency': return urgencyOp(it);
+        case 'hide': return hideOp(it);
+        case 'note': return noteOp(it);
+        case 'up': return moveOp(it, -1);
+        case 'down': return moveOp(it, 1);
+        default: return null;
+      }
     }
 
     // ------------------------------------------------------------------ 操作
@@ -922,7 +1129,7 @@
     }
 
     /**
-     * 状態を変える。完了・未完了に戻すは「押したらすぐ」画面を変える（opt。3-4）。取りやめ・先送りは今どおり返事を待つ。
+     * 状態を変える。完了・未完了に戻す・先送りは「押したらすぐ」画面を変える（opt。3-4・ui-redesign-2-tasks-plan.md 4-3）。取りやめは返事を待つ。
      * 版は送る直前に base から取る（3-3）
      */
     function stateOp(it, op, extra) {
@@ -933,10 +1140,12 @@
       var o = { action: 'task.state', args: function () { return Object.assign({ taskId: id, baseVersion: baseVersionOf(id), op: op }, extra || {}); },
         label: '「' + it.content + '」', reload: op === 'defer' };
       if (quick) o.opt = { kind: 'state', taskId: id, to: op === 'complete' ? '完了' : '未完了' };
+      if (op === 'defer') o.opt = { kind: 'defer', taskId: id, to: extra.to };
       enqueue(o);
-      if (!quick) return;
+      if (!o.opt) return;
       afterPress();
       if (op === 'complete') showUndo(it, o); // 完了の帯は押したときに出す（その操作を覚える）
+      if (op === 'defer') showDeferBar(it, o, extra.to);
     }
 
     /**
@@ -978,29 +1187,16 @@
           return data.items.filter(function (i) { return i.owner === ownerId && i.date === date && i.state !== '取りやめ'; }).map(function (i) { return i.content; });
         },
       }).then(function (v) {
-        if (!v || loading) return;
+        if (!v) return;
         var adds = v.contents.map(function (c) { return { ownerId: v.ownerId, date: v.date, content: c }; });
         var tally = { saved: 0, errors: [] }; // 塊をまたいで数える（入った数・入らなかったものと理由）
         for (var i = 0; i < adds.length; i += 50) {
           (function (part, last) {
-            enqueue({ action: 'task.addMany', args: function () { return { items: part }; }, label: part.length + ' 件の取り込み', reload: last,
+            enqueueKept({ action: 'task.addMany', args: function () { return { items: part }; }, label: part.length + ' 件の取り込み', reload: last,
               names: part.map(function (x) { return x.content; }), tally: tally, last: last });
           })(adds.slice(i, i + 50), i + 50 >= adds.length);
         }
       });
-    }
-
-    /** リマインダーの通知（パソコンのポップアップ）の状態と、許可のボタン（v3 計画 3-4） */
-    function renderNotify() {
-      var box = ui.$('notify-box');
-      box.hidden = viewing() || !MP.remind;
-      if (box.hidden) return;
-      var p = MP.remind.permission();
-      ui.$('notify-state').textContent = p === 'granted' ? 'この端末では、リマインダーの時刻に通知（ポップアップ）も出します。ポータルを開いている間だけ出ます。'
-        : p === 'denied' ? '通知はブラウザの設定で止められています。出したいときは、ブラウザのアドレス欄の左の印から、このページの「通知」を許可してください。リマインダーは画面の上の帯で知らせます。'
-        : p === 'default' ? 'リマインダーは画面の上の帯で知らせます。パソコンでは、下のボタンで通知（ポップアップ）も出せます。ポータルを開いている間だけ出ます。'
-        : 'この端末では通知（ポップアップ）は使えません。リマインダーは、ポータルを開いている間、画面の上の帯で知らせます。';
-      ui.$('notify-btn').hidden = p !== 'default';
     }
 
     function urgencyOp(it) {
@@ -1065,11 +1261,12 @@
       } });
     }
 
-    /** 足す・依頼する（ダイアログ）。ownerId は初めに選んでおく担当 */
-    function addDialog(ownerId, request) {
-      return TD.add({ request: !!request, people: data.people, departments: data.departments, meId: me.employeeId, ownerId: ownerId, date: day, rules: data.rules }).then(function (v) {
+    /** 足す・依頼する・くり返しを足す（窓）。ownerId は初めに選んでおく担当。date は見ている日 */
+    function addDialog(ownerId) {
+      return TD.add({ people: data.people, departments: data.departments, meId: me.employeeId, ownerId: ownerId, date: day, today: data.taskToday, rules: data.rules }).then(function (v) {
         if (!v) return;
-        enqueue({ action: 'task.add', args: function () { return v; }, label: '「' + v.content + '」', reload: true });
+        if (v.go) { window.location.href = v.go; return; }
+        enqueueKept({ action: v.action, args: function () { return v.args; }, label: v.label, reload: true, done: v.done });
       });
     }
 
@@ -1077,10 +1274,10 @@
       return TD.handover({ h: h || null, departments: data.departments, myDeptId: data.myDeptId, canAnyDept: isBoss(), deptId: deptId || data.myDeptId, date: day, rules: data.rules }).then(function (v) {
         if (!v) return;
         if (v.remove) {
-          enqueue({ action: 'task.handover.delete', args: function () { return { handoverId: h.handoverId, baseVersion: h.recordVersion }; }, label: '申し送り', reload: true });
+          enqueueKept({ action: 'task.handover.delete', args: function () { return { handoverId: h.handoverId, baseVersion: h.recordVersion }; }, label: '申し送り', reload: true });
           return;
         }
-        enqueue({ action: 'task.handover.save', label: '申し送り', reload: true,
+        enqueueKept({ action: 'task.handover.save', label: '申し送り', reload: true,
           args: function () { return { handoverId: h ? h.handoverId : null, baseVersion: h ? h.recordVersion : 0, deptId: v.deptId, from: v.from, to: v.to, content: v.content }; } });
       });
     }
@@ -1093,6 +1290,7 @@
       ui.$('undo-bar').hidden = true;
       ui.$('undo-btn').disabled = false;
       ui.$('undo-btn').textContent = '元に戻す';
+      ui.$('undo-btn').hidden = false;
     }
 
     /** 帯を消し、前の「消す」の束も画面から戻せなくする（新しい操作の帯に替わる・月を切り替えた。計画 第0章 8） */
@@ -1109,6 +1307,63 @@
       ui.$('undo-note').hidden = false;
       ui.$('undo-bar').hidden = false;
       undo = { kind: 'complete', taskId: it.taskId, op: op, timer: window.setTimeout(hideUndo, UNDO_MS) };
+    }
+
+    /** できたことの一言（「足しました」など）。元に戻すの帯が出ていれば、そちらを残す */
+    function toast(text) {
+      if (undo && undo.kind !== 'note') return;
+      hideUndo();
+      ui.$('undo-text').textContent = text;
+      ui.$('undo-btn').hidden = true;
+      ui.$('undo-note').hidden = true;
+      ui.$('undo-bar').hidden = false;
+      undo = { kind: 'note', timer: window.setTimeout(hideUndo, UNDO_MS) };
+    }
+
+    /**
+     * 先送りの帯（計画 ui-redesign-2-tasks-plan.md 4-4）。覚えるのは、この画面で自分が押した先送りの操作 op だけ（送った後は op.rid が「最後の requestId」）。
+     * 文・ボタン・時計は renderUndo が決める
+     */
+    function showDeferBar(it, op, to) {
+      if (viewing()) return;
+      hideUndo();
+      undo = { kind: 'defer', op: op, taskId: it.taskId, from: it.date, to: to, timer: null };
+      ui.$('undo-text').textContent = TS.mdw(to) + ' に先送りしました';
+      ui.$('undo-note').hidden = true;
+      ui.$('undo-btn').hidden = data.rules.canUndefer !== true; // 1 つ前のサーバーは知らない
+      ui.$('undo-bar').hidden = false;
+      renderUndo();
+    }
+
+    /** 先送りの帯: まだ送っていない → 列から外せる。送っている間・読み直している間 → 押せない。終わったら 5 秒 */
+    function renderDeferUndo() {
+      var u = undo, op = u.op;
+      var waiting = queue.indexOf(op) >= 0;
+      var stopped = !!failed && failed.op === op;
+      var busy = current === op || (stopped && failed.kind === 'unknown') || (!!op.result && loading);
+      if (!waiting && !busy) {
+        // 同じタスクの次の操作を送っている・待っている: 戻すと断られるので、帯を消す
+        if (pendingOps().some(function (o) { var a = o.sent || o.args(); return o !== op && !!a && a.taskId === u.taskId; })) { hideUndo(); return; }
+        // 断られた・捨てた・その後にだれかが触った（版が違う）なら、帯を消す
+        var cur = op.result ? findBaseItem(u.taskId) || op.result : null;
+        if (!cur || cur.recordVersion !== op.result.recordVersion || cur.date !== u.to || cur.state !== '未完了' || !cur.can.defer) { hideUndo(); return; }
+        if (!u.timer) u.timer = window.setTimeout(function () { if (undo === u) hideUndo(); }, UNDO_MS);
+      }
+      var btn = ui.$('undo-btn');
+      btn.disabled = busy || (!waiting && !!failed);
+      btn.textContent = busy ? '先送りしています…' : '元に戻す';
+    }
+
+    function undoDefer(u) {
+      var op = u.op;
+      if (queue.indexOf(op) >= 0) { queue = queue.filter(function (x) { return x !== op; }); hideUndo(); afterPress(); return; } // まだ送っていない: 送らない
+      if (!op.result || loading || failed) return;
+      hideUndo();
+      enqueue({ action: 'task.state', label: '先送りの取り消し', reload: true, noRetry: true, done: '元に戻しました', opt: { kind: 'defer', taskId: u.taskId, to: u.from },
+        args: function () { // 戻した先がほかの月だと、手元（base）にもう無いことがある。そのときは先送りの答えの版
+          return { taskId: u.taskId, baseVersion: baseVersionOf(u.taskId) || op.result.recordVersion, op: 'undefer', deferRequestId: op.rid };
+        } });
+      afterPress();
     }
 
     /** 消す帯（確かめの窓で「消す」を押したときに出す。文とボタンは renderUndo が束の様子から決める。3-9） */
@@ -1150,6 +1405,7 @@
      *   送り待ちがある間は「消しています…」で押せない。送り待ちが無くなったら、成功した分だけ戻せる（時計をここで始める）。成功が 0 件なら帯を消す
      */
     function renderUndo() {
+      if (undo && undo.kind === 'defer') { renderDeferUndo(); return; }
       if (!undo || undo.kind !== 'delete') return;
       var b = undo.batch, pend = pendingOps();
       var refusedHere = !!failed && failed.kind !== 'unknown' && b.ops.indexOf(failed.op) >= 0;
@@ -1203,7 +1459,8 @@
 
     ui.$('undo-btn').addEventListener('click', function () {
       if (undo && undo.kind === 'delete') { restoreBatch(undo.batch); return; }
-      if (!undo || loading) return;
+      if (!undo || undo.kind === 'note' || loading) return;
+      if (undo.kind === 'defer') { undoDefer(undo); return; }
       var op = undo.op, it = findViewItem(undo.taskId);
       hideUndo();
       // その完了がまだ列にある（送っていない）: 列から外すだけ（送らない）。送っている最中・送った後なら、未完了に戻すを積む（3-4 の 4.）
@@ -1225,6 +1482,17 @@
       return loading;
     }
 
+    /**
+     * 窓で打った中身の操作（足す・くり返し・取り込み・申し送り）。窓を開いている間に月の読み直しが始まっても、打った中身を捨てずに列に積む。
+     * 送るのは読み終わった後（load の終わりの pump）。版は窓を開いたときに固めてあるか、要らないものだけに使う
+     */
+    function enqueueKept(op) {
+      if (!loading) { enqueue(op); return; }
+      op.rid = MP.api.newRequestId();
+      queue.push(op);
+      renderQueue();
+    }
+
     function enqueue(op) {
       if (refuseLoading()) return;
       op.rid = MP.api.newRequestId();
@@ -1239,7 +1507,7 @@
      *   それ以外（断られた）             … 理由を出して捨てる
      */
     function renderQueue() {
-      ui.$('sending').hidden = !sending;
+      ui.$('sending').hidden = !sending && !(loading && queue.length);
       var f = ui.$('failed');
       ui.clear(f);
       f.hidden = !failed;
@@ -1267,8 +1535,10 @@
         if (f.scrollIntoView) f.scrollIntoView({ block: 'nearest' });
       }
       if (mode === 'table' && grid) updateTools(); // 送っている間・止まっている間は、操作のボタンを止める
-      Array.prototype.forEach.call(document.querySelectorAll('#day-list button.tk-main, #notices button'), function (b) { b.disabled = sending || loading || !!failed; });
+      Array.prototype.forEach.call(document.querySelectorAll('#day-list button.tk-main'), function (b) { b.disabled = sending || loading || !!failed; });
       Array.prototype.forEach.call(document.querySelectorAll('#day-list button.tk-check'), function (b) { b.disabled = loading || !!failed; }); // チェックは送っている間も押せる（3-8）
+      drawNews();
+      refreshSheet();
       renderUndo();
     }
 
@@ -1287,9 +1557,9 @@
       });
     }
 
-    /** 捨てた操作の中に、完了の帯が覚えている操作があれば帯を消す */
+    /** 捨てた操作の中に、完了・先送りの帯が覚えている操作があれば帯を消す */
     function dropUndoOf(ops) {
-      if (undo && undo.kind === 'complete' && undo.op && ops.indexOf(undo.op) >= 0) hideUndo();
+      if (undo && undo.op && ops.indexOf(undo.op) >= 0) hideUndo(); // 完了・先送り
     }
 
     /** 消すが成功した: サーバーの姿からも、そのタスクと先送りの印・知らせを外す（3-5。外さないと印が戻ってくる） */
@@ -1331,6 +1601,7 @@
           renderAfter();
           return;
         }
+        if (op.opt && op.opt.kind === 'defer') op.result = res.data.item || null; // 先送りの「元に戻す」に要る（版・今の日）
         applyResult(op, res.data);
         // 描く姿もすぐ作り直す。まだ届いていない操作もかけ直す（続けて押した「完了 → 未完了」がチラつかない。3-5）。
         // この後の月の読み直しが失敗しても、保存できた分は画面に出る（内部レビュー medium）
@@ -1338,8 +1609,9 @@
         if (op.delBatch && res.data.item) noteDeleted(op, res.data.item);
         if (MP.remind) MP.remind.touch(); // 操作の後、少し待ってからリマインダーの一覧を読み直す（v3 計画 3-4）
         // 足す（ダイアログ・スマホの一覧・まとめて）・先送り・隠す・並べ替え・申し送り・元に戻すは、印や並び・番号が変わるので読み直す（消すは読み直さない。3-9）
-        if (op.reload) return load(false).then(function () { pump(); });
+        if (op.reload) return load(false).then(function () { if (op.done) toast(op.done); pump(); });
         renderAfter();
+        if (op.done) toast(op.done);
         pump();
       }, function () {
         sending = false;
@@ -1368,7 +1640,7 @@
       grid.refresh();
       renderSide();
       renderQueue();
-      sendSeen();
+      sendSeen(null);
     }
 
     /**
@@ -1415,21 +1687,16 @@
     ui.$('grid').addEventListener('click', onSelect);
     ui.$('grid').addEventListener('keyup', onSelect);
 
-    function withSel(fn) { return function () { if (loading) return; var it = selectedTask(); if (it) fn(it); }; }
-    ui.$('t-complete').addEventListener('click', withSel(function (it) { stateOp(it, 'complete'); }));
-    ui.$('t-reopen').addEventListener('click', withSel(function (it) { stateOp(it, 'reopen'); }));
-    ui.$('t-defer').addEventListener('click', withSel(deferOp));
-    ui.$('t-due').addEventListener('click', withSel(dueOp));
-    ui.$('t-remind').addEventListener('click', withSel(remindOp));
-    ui.$('t-cancel').addEventListener('click', withSel(function (it) { stateOp(it, 'cancel'); }));
-    ui.$('t-uncancel').addEventListener('click', withSel(function (it) { stateOp(it, 'uncancel'); }));
-    ui.$('t-urgency').addEventListener('click', withSel(urgencyOp));
-    ui.$('t-hide').addEventListener('click', withSel(hideOp));
-    ui.$('t-note').addEventListener('click', withSel(noteOp));
-    ui.$('t-consult').addEventListener('click', withSel(consultOp));
-    ui.$('t-delete').addEventListener('click', withSel(deleteOp));
-    ui.$('t-up').addEventListener('click', withSel(function (it) { moveOp(it, -1); }));
-    ui.$('t-down').addEventListener('click', withSel(function (it) { moveOp(it, 1); }));
+    ui.$('sel-open').addEventListener('click', function () {
+      var m = selModel();
+      if (loading) return;
+      if (m.kind === 'task') backToGrid(openSheet(m.it));
+      else if (m.kind === 'memo') backToGrid(openHandovers());
+      else if (m.kind === 'empty' && m.write) backToGrid(addDialog(m.owner.employeeId));
+      else if (m.kind === 'plan' || m.kind === 'mark') backToGrid(TS.open({ title: m.title, body: TS.infoBox(m.lines) }).done);
+    });
+    // 幅が変わって、パネルと上の 1 行が入れ替わるとき
+    wide.addEventListener('change', function () { if (data && mode === 'table' && grid) updateTools(); });
 
     function shiftMonth(k) {
       if (sending || queue.length || loading) return;
@@ -1441,18 +1708,13 @@
     }
     ui.$('prev').addEventListener('click', function () { shiftMonth(-1); });
     ui.$('next').addEventListener('click', function () { shiftMonth(1); });
-    ui.$('reload').addEventListener('click', function () { if (!sending) reloadNow(); });
-    ui.$('to-list').addEventListener('click', function () { mode = 'list'; put(VIEW_KEY, 'list'); jumpToday = false; render(); });
-    ui.$('to-table').addEventListener('click', function () { mode = 'table'; put(VIEW_KEY, 'table'); jumpToday = true; render(); });
-    ui.$('text-mode').addEventListener('click', function () { textMode = textMode === 'clip' ? 'wrap' : 'clip'; put(TEXT_KEY, textMode); renderList(); });
-
     /** 今日へ（タスクの今日）。ほかの月を見ているときは、その月を読み直す */
     function goToday() {
       if (loading) return;
       var t = data.taskToday;
       if (t.slice(0, 7) === ym) {
         day = shownDay = t;
-        if (mode === 'table') { goToDayInTable(t); updateTools(); renderSide(); } else { renderList(); renderSide(); sendSeen(); }
+        if (mode === 'table') { goToDayInTable(t); updateTools(); renderSide(); } else { renderList(); renderSide(); sendSeen(shownMine); }
         return;
       }
       if (sending || queue.length) return;
@@ -1463,41 +1725,29 @@
     ui.$('t-today').addEventListener('click', goToday);
     ui.$('day-today').addEventListener('click', goToday);
 
-    /** 日を動かす。月をまたぐときは、その日のまま月を読み直す（月初の「前日」で前月末へ。Codex 実装4回目 medium） */
-    function goDay(k) {
+    /** その日へ動く。月をまたぐときは、その日のまま月を読み直す（月初の「前日」で前月末へ。Codex 実装4回目 medium） */
+    function goTo(d) {
       if (loading) return;
-      var d = CT.addDays(day, k);
-      if (d >= data.from && d <= data.to) { day = shownDay = d; renderList(); renderSide(); sendSeen(); return; }
+      if (d >= data.from && d <= data.to) { day = shownDay = d; renderList(); renderSide(); sendSeen(shownMine); return; }
       if (sending || queue.length) return; // 送り終わるまで月は動かさない（shiftMonth と同じ）
       day = d; ym = d.slice(0, 7);
       dropUndo();
       reloadNow();
     }
-    ui.$('day-prev').addEventListener('click', function () { goDay(-1); });
-    ui.$('day-next').addEventListener('click', function () { goDay(1); });
-    ui.$('add-btn').addEventListener('click', function () {
-      var v = ui.$('add-content').value.replace(/^[\s　]+|[\s　]+$/g, '');
-      if (!v) { ui.pageMessage('内容を入れてください', 'error'); return; }
-      if (CT && v.length > data.rules.contentMax * 2) { ui.pageMessage('内容は ' + data.rules.contentMax + ' 字までです', 'error'); return; }
-      ui.$('add-content').value = '';
-      var d = day; // 足す日は押したときの日（送る前に日を動かしても変わらない）
-      enqueue({ action: 'task.add', args: function () { return { ownerId: me.employeeId, date: d, content: v, urgency: '通常', hidden: false }; }, label: '「' + v + '」', reload: true });
+    ui.$('day-prev').addEventListener('click', function () { goTo(CT.addDays(day, -1)); });
+    ui.$('day-next').addEventListener('click', function () { goTo(CT.addDays(day, 1)); });
+    ui.$('day-label').addEventListener('click', function () {
+      if (loading) return;
+      TD.pickDay({ day: day, today: data.taskToday }).then(function (d) { if (d) goTo(d); });
     });
-    ui.$('add-detail').addEventListener('click', function () { if (!loading && !viewing()) addDialog(me.employeeId, false); });
-    ui.$('request-btn').addEventListener('click', function () {
-      if (loading || viewing()) return;
-      // 初めに選んでおく相手: 見ている部署のほかの人（いなければ、ほかのだれか）
-      var others = shownPeople().concat(data.people).filter(function (p) { return p.active && p.employeeId !== me.employeeId; });
-      if (!others.length) { ui.pageMessage('依頼できる相手がいません', 'error'); return; }
-      addDialog(others[0].employeeId, true);
-    });
-    ui.$('handover-add').addEventListener('click', function () { if (!loading && !viewing()) handoverOp(null); });
-    ui.$('import-btn').addEventListener('click', function () { if (!loading && !viewing()) importOp(); });
-    ui.$('notify-btn').addEventListener('click', function () { MP.remind.ask().then(renderNotify); });
+    ui.$('add-btn').addEventListener('click', function () { if (!loading && !viewing()) addDialog(me.employeeId); });
+    ui.$('more').addEventListener('click', openMore);
+    ui.$('news').addEventListener('click', openNews);
 
     // 初め: タスクの今日の月。見る形は端末で最後に使った方（初めはパソコンの幅なら表、スマホは一覧）
     var q = new URLSearchParams(window.location.search);
     explicitMonth = /^\d{4}-\d{2}$/.test(q.get('month') || '');
+    var wantNews = window.location.hash === '#notice'; // 開いた後にお知らせの窓を出す
     ym = explicitMonth ? q.get('month') : guessToday().slice(0, 7);
     mode = got(VIEW_KEY) === 'table' || got(VIEW_KEY) === 'list' ? got(VIEW_KEY) : window.innerWidth >= 600 ? 'table' : 'list';
     textMode = got(TEXT_KEY) === 'wrap' ? 'wrap' : 'clip';

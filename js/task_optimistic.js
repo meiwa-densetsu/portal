@@ -8,6 +8,7 @@
  *     base … サーバーの姿（task.month の答え・操作の返事で入った姿。月の表で打った仮のタスクも入る）。書き換えない
  *     opts … まだ届いていない操作の配列（かける順）。1 件は
  *              { kind: 'state', taskId, to: '完了' | '未完了' } … そのタスクの状態を変える（版は変えない。できること can は canOf があれば作り直す）
+ *              { kind: 'defer', taskId, to: 'yyyy-MM-dd' }   … やる日を変える（先送りと、先送りを元に戻す。計画 ui-redesign-2-tasks-plan.md 4-3）
  *              { kind: 'delete', taskId }                     … items から外し、marks（先送りの印）・notices（知らせ）の同じ taskId も外す
  *            対象が無ければ何もしない
  *   写しは浅い: 姿の入れ物と items・marks・notices の配列は新しく作る。状態を変えるタスクだけ写し、ほかのタスク（仮のタスクを含む）は base と同じものを指す
@@ -25,11 +26,12 @@
     var copied = {}; // この回で写したタスク（同じタスクに続けてかけるとき、写しを使い回す）
     (opts || []).forEach(function (o) {
       if (!o || typeof o.taskId !== 'string') return;
-      if (o.kind === 'state') {
+      if (o.kind === 'state' || o.kind === 'defer') {
         for (var i = 0; i < out.items.length; i++) {
           var it = out.items[i];
           if (it.taskId !== o.taskId) continue;
           if (!copied[o.taskId]) { it = Object.assign({}, it); out.items[i] = it; copied[o.taskId] = true; }
+          if (o.kind === 'defer') { it.date = o.to; break; } // 印・回数・並びは、答えの後の読み直しで変わる
           it.state = o.to;
           if (canOf) it.can = canOf(it);
           break;

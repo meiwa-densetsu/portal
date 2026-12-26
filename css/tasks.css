@@ -1,0 +1,130 @@
+/*
+ * タスクリストだけの見た目（計画 docs/plans/ui-redesign-2-tasks-plan.md）。色・間は style.css の :root の変数を使う。
+ * tk-*・person-*・task-grid・undo-bar は依頼したもの・くり返し・日報の画面も使うので、style.css の方は変えず、
+ * page_tasks.js が <body> に付ける tasks-v3 の中だけに効かせる
+ */
+.tasks-v3 .wrap.wide { max-width: 1400px; }
+
+/* ---------- 上の並び ---------- */
+.tasks-v3 .tk-top { display: flex; align-items: center; gap: var(--sp-3); margin-bottom: var(--sp-3); }
+.tasks-v3 .tk-top h1 { margin: 0; }
+.tasks-v3 .tk-top .btn { border: 0; background: transparent; padding: 0 var(--sp-2) 0 0; }
+.tasks-v3 .tk-bar { display: flex; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-3); }
+.tasks-v3 .tk-nav { display: flex; align-items: center; gap: var(--sp-2); flex: 1 1 auto; min-width: 0; }
+.tasks-v3 .btn.sq { flex: 0 0 var(--tap); width: var(--tap); height: var(--tap); padding: 0; font-size: var(--fs-large); background: var(--c-surface); border-color: var(--c-line); }
+.tasks-v3 .nav-label { margin: 0; font-size: 18px; font-weight: 700; text-align: center; white-space: nowrap; }
+.tasks-v3 #day-label { flex: 1 1 auto; border: 0; background: transparent; color: var(--c-text); padding: 0; }
+.tasks-v3 #month-label { min-width: 7em; }
+.tasks-v3 #day-today { margin-bottom: var(--sp-3); background: var(--c-surface); }
+.tasks-v3 .tk-news { width: 100%; min-height: var(--tap); margin: 0 0 var(--sp-3); padding: var(--sp-2) var(--sp-4); border: 1px solid var(--c-warn); border-radius: var(--radius);
+  background: var(--c-warn-weak); color: var(--c-warn); font: inherit; font-weight: 700; text-align: left; cursor: pointer; }
+
+/* ---------- 日付ごとの一覧 ---------- */
+.tasks-v3 .day-list { gap: var(--sp-4); margin-bottom: 0; }
+.tasks-v3 .person-card.mine { border-color: var(--c-line); }
+.tasks-v3 .person-head { min-height: 50px; padding: var(--sp-2) var(--sp-4); }
+.tasks-v3 div.person-head { justify-content: flex-start; gap: var(--sp-4); }
+.tasks-v3 .person-card.mine .person-count { font-size: inherit; color: inherit; font-weight: 700; }
+.tasks-v3 .others { background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--radius); overflow: hidden; }
+.tasks-v3 .others > h2 { margin: 0; padding: var(--sp-3) var(--sp-4); background: var(--c-primary-weak); }
+.tasks-v3 .others .person-card { border: 0; border-radius: 0; border-top: 1px solid var(--c-line); }
+.tasks-v3 .others .person-head { min-height: 52px; background: var(--c-surface); }
+.tasks-v3 .others .person-name { font-weight: 400; }
+.tasks-v3 .others .person-count { color: var(--c-text); font-size: inherit; }
+.tasks-v3 .tk-row { grid-template-columns: 56px minmax(0, 1fr); min-height: 60px; }
+.tasks-v3 .tk-row:nth-child(even) { background: var(--c-surface); }
+.tasks-v3 .tk-check { width: 56px; height: 100%; min-height: 60px; }
+.tasks-v3 .tk-box { width: 28px; height: 28px; border-color: var(--c-primary); border-radius: 6px; }
+.tasks-v3 .tk-check.on .tk-box { background: var(--c-primary); border-color: var(--c-primary); color: var(--c-primary-text); }
+.tasks-v3 .tk-row .tk-main, .tasks-v3 .tk-main-ro { display: block; min-height: 60px; padding: var(--sp-2) var(--sp-4) var(--sp-2) 0; font-size: 17px; line-height: 1.5; }
+.tasks-v3 .tk-row .tk-main { display: flex; flex-direction: column; justify-content: center; align-items: stretch; gap: 0; }
+.tasks-v3 .tk-row .tk-main-ro { grid-column: 1 / -1; box-sizing: border-box; align-items: flex-start; padding-left: 56px; }
+.tasks-v3 .tk-text { flex: 0 0 auto; display: block; }
+.tasks-v3 .tk-urg { color: var(--c-danger); }
+.tasks-v3 .tk-subs { display: flex; flex-wrap: wrap; gap: 0 var(--sp-3); font-size: var(--fs-small); color: var(--c-sub); font-weight: 400; }
+.tasks-v3 .tk-sub { min-width: 0; overflow-wrap: anywhere; }
+.tasks-v3 .tk-sub.new { color: var(--c-primary); font-weight: 700; }
+.tasks-v3 .tk-sub.due-soon, .tasks-v3 .tk-sub.warn { color: var(--c-warn); font-weight: 700; }
+.tasks-v3 .tk-sub.due-over { color: var(--c-over); font-weight: 700; }
+.tasks-v3 .tk-row.tk-urgent .tk-text { font-weight: 400; }
+.tasks-v3 .tk-row.tk-done .tk-text { color: var(--c-sub); text-decoration: line-through; }
+.tasks-v3 .tk-empty { padding: 20px var(--sp-4); }
+.tasks-v3 .fold-btn { min-height: 52px; padding: var(--sp-2) var(--sp-4); color: var(--c-primary); font-size: inherit; }
+
+/* 画面の下に固定の［＋ タスクを足す］（一覧のとき）。帯はその上に出す（余白は、帯が出ていても最後の行が読める分） */
+.tasks-v3.tk-list-mode .wrap { padding-bottom: calc(172px + env(safe-area-inset-bottom)); }
+.tasks-v3.tk-list-mode .tk-foot { position: fixed; left: 0; right: 0; bottom: 0; z-index: 8; background: var(--c-surface); border-top: 1px solid var(--c-line);
+  padding: var(--sp-3) var(--sp-4) calc(var(--sp-3) + env(safe-area-inset-bottom)); }
+.tasks-v3.tk-list-mode .tk-foot .btn { width: 100%; min-height: 50px; }
+.tasks-v3 .undo-bar { left: var(--sp-4); right: var(--sp-4); bottom: calc(var(--sp-4) + env(safe-area-inset-bottom)); max-width: 560px; margin: 0 auto; border-radius: var(--radius); flex-wrap: nowrap; }
+.tasks-v3.tk-list-mode .undo-bar { bottom: calc(88px + env(safe-area-inset-bottom)); }
+.tasks-v3 .undo-bar .btn { flex: 0 0 auto; white-space: nowrap; }
+
+/* ---------- 月の表と操作パネル ---------- */
+.tasks-v3 .task-grid { margin-bottom: 0; min-width: 0; }
+.tasks-v3 .task-grid table.report-grid { font-size: 15px; min-width: 100%; }
+.tasks-v3 .task-grid table.report-grid thead th { background: var(--c-primary-weak); }
+.tasks-v3 .task-grid table.report-grid .grid-corner, .tasks-v3 .task-grid table.report-grid .grid-head { width: 104px; min-width: 104px; }
+.tasks-v3 .task-grid table.report-grid tbody .grid-head.today { background: var(--c-primary); color: var(--c-primary-text); }
+.tasks-v3 .task-grid .grid-cell.grid-col-text { min-width: 160px; }
+.tasks-v3 .task-grid .grid-cell.mine { min-width: 260px; max-width: 340px; }
+.tasks-v3 .task-grid .grid-cell.stripe:not(.in-sel) { background: var(--c-surface); }
+.tasks-v3 .task-grid .grid-cell.tk-done { color: var(--c-sub); text-decoration: line-through; }
+.tasks-v3 .task-grid .grid-mark-box { border-color: var(--c-primary); }
+.tasks-v3 .task-grid .grid-mark.on .grid-mark-box { background: var(--c-primary); color: var(--c-primary-text); }
+.tasks-v3 .sel-bar { display: flex; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-2); }
+.tasks-v3 .sel-bar p { flex: 1 1 auto; min-width: 0; margin: 0; font-size: var(--fs-small); }
+.tasks-v3 .sel-bar .btn { flex: 0 0 auto; }
+.tasks-v3 .tk-panel { background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--radius); padding: var(--sp-4); }
+.tasks-v3 .tk-panel h2 { margin: 0 0 var(--sp-2); font-size: 18px; }
+@media (min-width: 900px) {
+  .tasks-v3 .tk-table { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: var(--sp-4); align-items: start; }
+  .tasks-v3 .tk-panel { position: sticky; top: var(--sp-3); max-height: calc(100vh - 24px); overflow-y: auto; }
+}
+
+/* ---------- 窓（下から出るシート・パソコンはまん中） ---------- */
+.tasks-v3 .sheet-ops { display: grid; gap: 10px; }
+.tasks-v3 .sheet-ops .btn.block { width: 100%; min-height: 50px; margin: 0; }
+.tasks-v3 .tk-panel .sheet-ops .btn.block { min-height: var(--tap); }
+.tasks-v3 .sheet-info { margin-bottom: var(--sp-3); font-size: var(--fs-small); color: var(--c-sub); }
+.tasks-v3 .sheet-info p { margin: 0; }
+.tasks-v3 .sheet-info .handover-text { font-size: var(--fs-base); color: var(--c-text); }
+.tasks-v3 dialog h2 { font-size: 18px; margin-bottom: var(--sp-2); }
+.tasks-v3 dialog .dialog-buttons { gap: 10px; margin-top: 10px; }
+.tasks-v3 dialog.tk-sheet .dialog-buttons, .tasks-v3 dialog.tk-sheet .dialog-buttons.many { display: flex; flex-direction: column; }
+.tasks-v3 dialog.tk-sheet .dialog-buttons > * { flex: 0 0 auto; min-height: 50px; }
+.tasks-v3 .menu-item { display: flex; align-items: center; width: 100%; min-height: 50px; margin: 0; padding: var(--sp-2); border: 0; border-bottom: 1px solid var(--c-line); background: transparent;
+  color: var(--c-text); font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
+.tasks-v3 .menu-item:disabled { opacity: 0.6; cursor: default; }
+.tasks-v3 .wd-row { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--sp-1); margin-bottom: var(--sp-3); }
+.tasks-v3 .btn.wd { padding: 0; min-width: 0; color: var(--c-text); border-color: var(--c-sub); font-weight: 400; }
+.tasks-v3 .btn.wd[aria-pressed="true"] { background: var(--c-primary); border-color: var(--c-primary); color: var(--c-primary-text); font-weight: 700; }
+.tasks-v3 .sheet-detail { margin-top: var(--sp-3); }
+.tasks-v3 .tk-add .sheet-ops { margin-top: var(--sp-3); }
+.tasks-v3 .news-list { list-style: none; margin: 0; padding: 0; }
+.tasks-v3 .news-list > li { padding: var(--sp-3) 0; border-top: 1px solid var(--c-line); }
+.tasks-v3 .news-list > li:first-child { border-top: 0; }
+@media (min-width: 600px) {
+  .tasks-v3 dialog.tk-sheet { width: 420px; }
+}
+@media (max-width: 599px) {
+  .tasks-v3 dialog { width: 100%; max-width: 100%; margin: auto 0 0; border-radius: 14px 14px 0 0; border-width: 0; max-height: 92vh; overflow-y: auto;
+    padding: 20px var(--sp-4) calc(20px + env(safe-area-inset-bottom)); }
+}
+
+/* 打つ所の文字は 16px 以上（小さいと、iPhone が押したときに画面を拡大する） */
+.tasks-v3 dialog textarea, .tasks-v3 .task-grid .grid-input, .tasks-v3 .task-grid .grid-sink { font-size: 16px; }
+
+/* ---------- 幅ごとの直し ---------- */
+.tasks-v3 .tk-bar .btn { white-space: nowrap; }
+.tasks-v3.tk-list-mode .wrap { max-width: 720px; }
+.tasks-v3.tk-list-mode .tk-foot .btn { display: flex; max-width: 688px; margin: 0 auto; }
+.tasks-v3 .tk-main-ro { display: flex; flex-direction: column; justify-content: center; }
+.tasks-v3 .tk-panel .sheet-ops .btn.block { padding: 0 var(--sp-2); font-size: 15px; }
+@media (max-width: 599px) {
+  .tasks-v3:not(.tk-list-mode) .tk-bar { flex-wrap: wrap; }
+  .tasks-v3:not(.tk-list-mode) .tk-nav { flex: 1 1 100%; justify-content: space-between; }
+  .tasks-v3:not(.tk-list-mode) .tk-foot { flex: 1 1 auto; }
+  .tasks-v3:not(.tk-list-mode) .tk-foot .btn { width: 100%; }
+  .tasks-v3 .task-grid .grid-cell.mine { min-width: 220px; max-width: 240px; }
+}

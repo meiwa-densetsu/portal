@@ -2,8 +2,10 @@
  * タスクリストの入力のダイアログ（計画 docs/plans/stage2-tasklist-v2-plan.md 2-2・2-5・2-7・2-9）。
  * どれも MP.ui.dialog で出し、入力の形を確かめてから値を返す（やめたら null）。送るのは呼んだ側（page_tasks.js）
  *
- *   MP.taskDialogs.add(o)      … 自分のタスクを足す／依頼する（o.request が真。相手は自分以外を部署ごとに）。
- *                                o: { request, people, departments, meId, ownerId, date, rules } → { ownerId, date, content, urgency, hidden, due, dueTime }
+ *   MP.taskDialogs.add(o)      … タスクを足す・依頼する・くり返しを足す（計画 docs/plans/ui-redesign-2-tasks-plan.md 1-5）。
+ *                                o: { people, departments, meId, ownerId, date, today, rules } → { action, args, label, done }（送る中身）か { go: 移る先 }
+ *   MP.taskDialogs.pickDay(o) / dept(o) … 日を選ぶ・見る部署を選ぶ
+ *   MP.taskDialogs.deferCheck(it, to)   … 締め切りを過ぎる先送りの確かめ
  *   MP.taskDialogs.defer(o)    … 先送り先の日。o: { it, today, rules } → 'yyyy-MM-dd'（締め切りを過ぎるときは確かめる）
  *   MP.taskDialogs.due(o)      … 締め切り。o: { it, rules, today } → { due, dueTime }
  *   MP.taskDialogs.text(o)     … 1行の文字（一言・相談）。o: { title, label, value, max, hint, okLabel } → 文字（空もあり）
@@ -44,27 +46,34 @@
 
   function trim(s) { return String(s || '').replace(/^[\s　]+|[\s　]+$/g, ''); }
 
-  /** 締め切りの欄（日付と時刻）。返す値: { box, read() → { due, dueTime } か 誤りの文字 } */
-  function dueFields(ui, id, due, dueTime) {
-    var d = ui.el('input', { type: 'date', id: id + '-due', value: due || '' });
-    // 時刻は、日報の画面と同じく「時」と「分」を選ぶ形（分は 5 分きざみ。今の値が 5 分きざみでなければ、その値も選べるようにする）
-    var h = ui.el('select', { id: id + '-due-h', 'aria-label': '締め切りの時' });
-    var m = ui.el('select', { id: id + '-due-m', 'aria-label': '締め切りの分' });
-    h.appendChild(ui.el('option', { value: '', text: '時刻なし' }));
+  /** 時刻は、日報の画面と同じく「時」と「分」を選ぶ形（分は 5 分きざみ。今の値が 5 分きざみでなければ、その値も選べるようにする） */
+  function timeSelects(ui, id, time, label, none) {
+    var h = ui.el('select', { id: id + '-h', 'aria-label': label + 'の時' });
+    var m = ui.el('select', { id: id + '-m', 'aria-label': label + 'の分' });
+    h.appendChild(ui.el('option', { value: '', text: none }));
     for (var i = 0; i < 24; i++) h.appendChild(ui.el('option', { value: ('0' + i).slice(-2), text: i + ' 時' }));
     var mins = [];
     for (var k = 0; k < 60; k += 5) mins.push(('0' + k).slice(-2));
-    var curM = dueTime ? dueTime.slice(3, 5) : '00';
+    var curM = time ? time.slice(3, 5) : '00';
     if (mins.indexOf(curM) < 0) { mins.push(curM); mins.sort(); }
     mins.forEach(function (x) { m.appendChild(ui.el('option', { value: x, text: x + ' 分' })); });
-    h.value = dueTime ? dueTime.slice(0, 2) : '';
+    h.value = time ? time.slice(0, 2) : '';
     m.value = curM;
-    var timeRow = ui.el('div', { class: 'field' }, [ui.el('label', { for: h.id, text: '締め切りの時刻（無ければ「時刻なし」）' }), ui.el('div', { class: 'time-row' }, [h, m])]);
-    var box = ui.el('div', {}, [field(ui, '締め切りの日（無ければ空のまま）', d), timeRow]);
+    return {
+      box: ui.el('div', { class: 'field' }, [ui.el('label', { for: h.id, text: label + 'の時刻（無ければ「' + none + '」）' }), ui.el('div', { class: 'time-row' }, [h, m])]),
+      read: function () { return h.value === '' ? '' : h.value + ':' + m.value; },
+    };
+  }
+
+  /** 締め切りの欄（日付と時刻）。返す値: { box, read() → { due, dueTime } か 誤りの文字 } */
+  function dueFields(ui, id, due, dueTime) {
+    var d = ui.el('input', { type: 'date', id: id + '-due', value: due || '' });
+    var tm = timeSelects(ui, id + '-due', dueTime, '締め切り', '時刻なし');
+    var box = ui.el('div', {}, [field(ui, '締め切りの日（無ければ空のまま）', d), tm.box]);
     return {
       box: box,
       read: function () {
-        var t = h.value === '' ? '' : h.value + ':' + m.value;
+        var t = tm.read();
         if (d.value !== '' && !CT.isDate(d.value)) return '締め切りの日を選び直してください';
         if (d.value === '' && t !== '') return '時刻だけは入れられません。締め切りの日も選んでください';
         if (t !== '' && !CT.isTime(t)) return '締め切りの時刻を選び直してください';
@@ -116,61 +125,130 @@
     };
   }
 
+  /**
+   * 足す・依頼する・くり返しを足す（計画 docs/plans/ui-redesign-2-tasks-plan.md 1-5・第3章）。
+   * 値 → 送る中身は MP.taskSheet.addRequest（Node でも試験する）。誤りは窓の中に出し、窓は閉じない。［足す］は 1 回だけ効く
+   */
   function add(o) {
-    var ui = MP.ui;
+    var ui = MP.ui, TS = MP.taskSheet;
     var id = 'tdlg' + (++seq);
-    // 依頼する（o.request）: 相手は自分以外を、部署ごとに分けて並べる（自分は選べない。v2 計画 2-7）。
-    // 自分のタスクを足す: 担当は自分で決まり（相手の欄は出さない）
-    var owner = null;
-    if (o.request) {
-      owner = ui.el('select', { id: id + '-owner' });
-      var groups = (o.departments || []).map(function (d) { return { label: d.name, deptId: d.deptId }; });
-      groups.push({ label: '部署なし', deptId: '' });
-      var known = {};
-      (o.departments || []).forEach(function (d) { known[d.deptId] = true; });
-      groups.forEach(function (g) {
-        var list = o.people.filter(function (p) {
-          return p.active && p.employeeId !== o.meId && (g.deptId ? p.deptId === g.deptId : !known[p.deptId]);
-        });
-        if (!list.length) return;
-        var box = (o.departments || []).length ? ui.el('optgroup', { label: g.label }) : owner;
-        list.forEach(function (p) { box.appendChild(ui.el('option', { value: p.employeeId, text: p.name })); });
-        if (box !== owner) owner.appendChild(box);
-      });
-      owner.value = o.ownerId;
-    }
-    var date = ui.el('input', { type: 'date', id: id + '-date', value: o.date });
+    var err = ui.el('p', { id: id + '-err', class: 'field-error', role: 'alert', hidden: true });
     var content = ui.el('input', { type: 'text', id: id + '-content', autocomplete: 'off', maxlength: String(o.rules.contentMax * 2) });
-    var urgency = ui.el('select', { id: id + '-urgency' });
-    o.rules.urgency.slice().reverse().forEach(function (u) { urgency.appendChild(ui.el('option', { value: u, text: u })); });
-    urgency.value = '通常';
-    var hidden = ui.el('input', { type: 'checkbox', id: id + '-hidden' });
-    var dueF = dueFields(ui, id, '', '');
+    // だれのタスク: 自分か、ほかの人（部署ごと）への依頼
+    var names = {}, known = {};
+    var owner = ui.el('select', { id: id + '-owner' }, [ui.el('option', { value: o.meId, text: '自分' })]);
+    (o.departments || []).forEach(function (d) { known[d.deptId] = true; });
+    (o.departments || []).map(function (d) { return { label: d.name, deptId: d.deptId }; }).concat([{ label: '部署なし', deptId: '' }]).forEach(function (g) {
+      var list = o.people.filter(function (p) { return p.active && p.employeeId !== o.meId && (g.deptId ? p.deptId === g.deptId : !known[p.deptId]); });
+      if (!list.length) return;
+      var box = (o.departments || []).length ? ui.el('optgroup', { label: g.label }) : owner;
+      list.forEach(function (p) { names[p.employeeId] = p.name; box.appendChild(ui.el('option', { value: p.employeeId, text: p.name + ' に依頼する' })); });
+      if (box !== owner) owner.appendChild(box);
+    });
+    owner.value = o.ownerId || o.meId;
+    // 締め切り: 見ている日を 0 日目として、見本の 6 つと「日を選ぶ」
+    var due = ui.el('select', { id: id + '-due-sel' }, [ui.el('option', { value: '', text: 'なし' })].concat([0, 1, 2, 5, 6, 7].map(function (n) {
+      var d = CT.addDays(o.date, n);
+      return ui.el('option', { value: d, text: TS.mdw(d) + ' まで' });
+    }), [ui.el('option', { value: 'pick', text: '日を選ぶ' })]));
+    var dueDate = ui.el('input', { type: 'date', id: id + '-due' });
+    var dueT = timeSelects(ui, id + '-due', '', '締め切り', '時刻なし');
+    var urgent = ui.el('input', { type: 'checkbox', id: id + '-urgent' });
+    // くり返し
+    var repeat = ui.el('select', { id: id + '-repeat' }, [['', 'くり返さない'], ['毎日', '毎日'], ['曜日', '毎週'], ['毎月', '毎月'], ['毎年', '毎年']]
+      .map(function (x) { return ui.el('option', { value: x[0], text: x[1] }); }));
+    var week = [];
+    var wdBox = ui.el('div', { class: 'wd-row', role: 'group', 'aria-label': '曜日' }, ['日', '月', '火', '水', '木', '金', '土'].map(function (t, w) {
+      week[w] = w === CT.dowOf(o.date);
+      var b = ui.el('button', { type: 'button', class: 'btn wd', text: t, 'aria-label': t + '曜', 'aria-pressed': week[w] ? 'true' : 'false' });
+      b.addEventListener('click', function () { week[w] = !week[w]; b.setAttribute('aria-pressed', week[w] ? 'true' : 'false'); });
+      return b;
+    }));
+    var monthDay = ui.el('select', { id: id + '-mday' });
+    for (var k = 1; k <= 31; k++) monthDay.appendChild(ui.el('option', { value: String(k), text: k + ' 日' }));
+    monthDay.appendChild(ui.el('option', { value: 'last', text: '月の最後の日' }));
+    monthDay.value = String(Number(o.date.slice(8, 10)));
+    var H = CT.HOLIDAY;
+    var holiday = ui.el('select', { id: id + '-holiday' }, [[H.PREV, '前の営業日に入れる'], [H.NEXT, '次の営業日に入れる'], [H.SKIP, '入れない'], [H.KEEP, 'そのまま入れる']]
+      .map(function (x) { return ui.el('option', { value: x[0], text: x[1] }); }));
+    var hint = ui.el('p', { id: id + '-repeat-hint', class: 'hint' });
+    var noDue = ui.el('p', { id: id + '-no-due', class: 'hint', text: 'くり返しには締め切りを付けられません' });
+    var toRecur = ui.el('button', { type: 'button', class: 'btn link-btn', text: '細かい決め方は「くり返しタスク」で' });
+    // くわしく
+    var date = ui.el('input', { type: 'date', id: id + '-date', value: o.date });
+    var very = ui.el('input', { type: 'checkbox', id: id + '-very' });
     var remF = remindFields(ui, id, '', null, o.rules.remindEarly);
-    var body = ui.el('div', {}, [
-      owner ? field(ui, '相手（依頼する人）', owner) : null,
-      field(ui, 'やる日', date),
-      field(ui, '内容（' + o.rules.contentMax + ' 字まで）', content),
-      field(ui, '急ぎの度合い', urgency),
-      dueF.box,
-      remF.box,
-      ui.el('label', { class: 'check' }, [hidden, document.createTextNode(o.request ? '相手・自分・管理者だけに見せる 🔒' : '自分と管理者だけに見せる 🔒')]),
-    ]);
-    return ask(ui, { title: o.request ? '依頼する' : 'タスクを足す', body: body, okLabel: o.request ? '依頼を送る' : '足す' }, function () {
-      var c = trim(content.value);
-      var ownerId = owner ? owner.value : o.meId;
-      if (!ownerId || ownerId === o.meId && o.request) return '相手を選んでください';
-      if (!CT.isDate(date.value)) return 'やる日を選んでください';
-      if (c === '') return '内容を入れてください';
-      if (/[\r\n]/.test(c)) return '内容に改行は入れられません';
-      var du = dueF.read();
-      if (typeof du === 'string') return du;
+    var hidden = ui.el('input', { type: 'checkbox', id: id + '-hidden' });
+    var check = function (input, text) { return ui.el('label', { class: 'check' }, [input, document.createTextNode(text)]); };
+
+    var dueBox = field(ui, '締め切り', due), dueDateBox = field(ui, '締め切りの日', dueDate);
+    var monthBox = field(ui, '毎月の日', monthDay), holBox = field(ui, '休みに当たるとき', holiday);
+    var repBox = field(ui, 'くり返す', repeat);
+    var repMore = ui.el('div', {}, [wdBox, monthBox, holBox, hint, noDue, toRecur]);
+    var detail = ui.el('div', { id: id + '-detail', class: 'sheet-detail', hidden: true },
+      [field(ui, 'やる日', date), dueT.box, check(very, '至急（急ぎより先に出ます）'), remF.box, check(hidden, 'ほかの人に隠す 🔒')]);
+    var fold = ui.el('button', { type: 'button', id: id + '-fold', class: 'btn block', text: 'くわしく ▼', 'aria-expanded': 'false', 'aria-controls': id + '-detail' });
+    fold.addEventListener('click', function () {
+      detail.hidden = !detail.hidden;
+      fold.textContent = detail.hidden ? 'くわしく ▼' : 'くわしく ▲';
+      fold.setAttribute('aria-expanded', detail.hidden ? 'false' : 'true');
+    });
+    var read = function () {
+      return {
+        ownerId: owner.value, date: date.value, content: content.value, urgent: urgent.checked, veryUrgent: very.checked,
+        due: due.value === 'pick' ? dueDate.value || '?' : due.value, dueTime: dueT.read(), hidden: hidden.checked,
+        repeat: owner.value === o.meId ? repeat.value : '', weekdays: [0, 1, 2, 3, 4, 5, 6].filter(function (w) { return week[w]; }),
+        day: monthDay.value === 'last' ? 'last' : Number(monthDay.value), holiday: holiday.value,
+      };
+    };
+    // 相手を選ぶとくり返しの欄が消える。くり返しを選ぶと締め切りの欄が消える（選んであった締め切りは、戻したらまた出る）
+    var sync = function () {
+      var v = read(), rep = v.repeat;
+      repBox.hidden = owner.value !== o.meId;
+      repMore.hidden = !rep;
+      wdBox.hidden = rep !== '曜日';
+      monthBox.hidden = rep !== '毎月';
+      dueBox.hidden = !!rep;
+      dueDateBox.hidden = !!rep || due.value !== 'pick';
+      dueT.box.hidden = !!rep || due.value === '';
+      hint.textContent = CT.isDate(v.date) ? TS.repeatHint(v, o.today) : '';
+      hint.hidden = hint.textContent === '';
+      err.hidden = true;
+    };
+    [owner, due, repeat, monthDay, date].forEach(function (x) { x.addEventListener('change', sync); });
+    sync();
+    var fired = false, win = null;
+    var ok = function () {
+      if (fired) return;
+      var v = read();
+      if (due.value === '') v.dueTime = ''; // 締め切り無しに戻したら、隠れた時刻は送らない
       var rm = remF.read();
-      if (typeof rm === 'string') return rm;
-      var v = { ownerId: ownerId, date: date.value, content: c, urgency: urgency.value, hidden: hidden.checked, due: du.due, dueTime: du.dueTime };
-      if (rm.remindTime !== '') { v.remindTime = rm.remindTime; v.remindEarly = rm.remindEarly; } // 付けないときは送らない
-      return v;
-    }).then(function (r) { return r && r.value ? r.value : null; });
+      var r = typeof rm === 'string' ? { error: rm } : TS.addRequest(Object.assign(v, rm), { meId: o.meId, today: o.today, rules: o.rules, ownerName: names[v.ownerId] });
+      if (r.error) {
+        err.textContent = r.error;
+        err.hidden = false;
+        if (err.scrollIntoView) err.scrollIntoView({ block: 'nearest' });
+        if (!trim(content.value)) content.focus();
+        return;
+      }
+      fired = true;
+      win.pick(r);
+    };
+    content.addEventListener('keydown', function (ev) {
+      if (ev.key !== 'Enter' || ev.isComposing || ev.keyCode === 229) return; // 変換の途中の Enter では足さない
+      ev.preventDefault();
+      ok();
+    });
+    var body = ui.el('div', {}, [field(ui, 'やること（' + o.rules.contentMax + ' 字まで）', content), field(ui, 'だれのタスク', owner), dueBox, dueDateBox,
+      check(urgent, '急ぎ'), repBox, repMore, fold, detail, err,
+      ui.el('div', { class: 'sheet-ops' }, [ui.el('button', { type: 'button', id: id + '-ok', class: 'btn primary block', text: '足す', on: { click: ok } })])]);
+    var dirty = function () { return trim(content.value) !== ''; };
+    win = TS.open({ title: TS.mdw(o.date) + ' にタスクを足す', body: body, cls: 'tk-add', buttons: [{ label: 'やめる', value: null }], keep: dirty });
+    toRecur.addEventListener('click', function () {
+      var go = function (yes) { if (yes) win.pick({ go: 'task_recurring.html' }); };
+      if (!dirty()) go(true); else ui.confirm('くり返しタスクの画面へ', '書きかけの内容は消えます。移りますか？', '移る').then(go);
+    });
+    return win.done;
   }
 
   function defer(o) {
@@ -185,12 +263,42 @@
       return { to: input.value }; // 文字をそのまま返すと「誤りの文」と見なされるので、包んで返す
     }).then(function (r) {
       if (!r || !r.value) return null;
-      var to = r.value.to;
-      if (it.due && to > it.due) {
-        return ui.confirm('締め切りを過ぎます', '締め切り（' + md(it.due) + '）より後の ' + md(to) + ' へ先送りします。よろしいですか？', '先送りする').then(function (ok) { return ok ? to : null; });
-      }
-      return to;
+      return deferCheck(it, r.value.to);
     });
+  }
+
+  /** 移る先が締め切りを過ぎるときの確かめ（「次の平日」と「日を選んで」の両方が通る。計画 4-2）。やめたら null */
+  function deferCheck(it, to) {
+    if (!it.due || to <= it.due) return Promise.resolve(to);
+    return MP.ui.confirm('締め切りを過ぎます', '締め切り（' + md(it.due) + '）より後の ' + md(to) + ' へ先送りします。よろしいですか？', '先送りする')
+      .then(function (ok) { return ok ? to : null; });
+  }
+
+  /** 日を選ぶ（スマホの日の行）。o: { day, today } → 'yyyy-MM-dd'（やめたら null） */
+  function pickDay(o) {
+    var ui = MP.ui, win = null;
+    var input = ui.el('input', { type: 'date', id: 'pick-date', value: o.day });
+    var err = ui.el('p', { class: 'field-error', role: 'alert', hidden: true });
+    var ok = function () {
+      if (!CT.isDate(input.value)) { err.textContent = '日付を選んでください'; err.hidden = false; return; }
+      win.pick(input.value);
+    };
+    var btns = [ui.el('button', { type: 'button', id: 'pick-ok', class: 'btn primary block', text: 'この日を見る', on: { click: ok } })];
+    if (o.today) btns.push(ui.el('button', { type: 'button', id: 'pick-today', class: 'btn block', text: '今日へ', on: { click: function () { win.pick(o.today); } } }));
+    win = MP.taskSheet.open({ title: '日を選ぶ', body: ui.el('div', {}, [field(ui, '見る日', input), err, ui.el('div', { class: 'sheet-ops' }, btns)]) });
+    return win.done;
+  }
+
+  /** 見る部署を選ぶ（見る範囲を絞るだけ。権限ではない）。o: { departments, deptId } → { deptId }（やめたら null） */
+  function dept(o) {
+    var ui = MP.ui, win = null;
+    var item = function (id, name) {
+      var on = o.deptId === id;
+      return ui.el('button', { type: 'button', class: 'btn block' + (on ? ' primary' : ''), text: name, 'aria-pressed': on ? 'true' : 'false', on: { click: function () { win.pick({ deptId: id }); } } });
+    };
+    var kids = o.departments.map(function (d) { return item(d.deptId, d.name); }).concat([item('', '全員')]);
+    win = MP.taskSheet.open({ title: '見る部署を変える', body: ui.el('div', { id: 'dept-bar', class: 'sheet-ops' }, kids) });
+    return win.done;
   }
 
   function due(o) {
@@ -267,5 +375,5 @@
     });
   }
 
-  MP.taskDialogs = { add: add, defer: defer, due: due, remind: remind, remindFields: remindFields, text: text, handover: handover };
+  MP.taskDialogs = { add: add, pickDay: pickDay, dept: dept, defer: defer, deferCheck: deferCheck, due: due, remind: remind, remindFields: remindFields, text: text, handover: handover };
 })();

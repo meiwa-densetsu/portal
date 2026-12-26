@@ -298,7 +298,9 @@
           actions.push(ui.el('button', { type: 'button', class: 'btn danger', text: '取り消す', on: { click: function () { cancel(l); } } }));
         }
         ul.appendChild(ui.el('li', { class: 'leave-item' + (active ? '' : ' off') }, [
-          ui.el('div', { class: 'item-title' }, [jpDow(l.date) + ' ', mark, ' ', active ? null : ui.el('span', { class: 'tag off', text: '取消' }), l.closed ? ui.el('span', { class: 'tag', text: '締め' }) : null]),
+          ui.el('div', { class: 'item-title' }, [jpDow(l.date) + ' ', mark, ' ', active ? null : ui.el('span', { class: 'tag off', text: '取消' }), l.closed ? ui.el('span', { class: 'tag', text: '締め' }) : null, ' ',
+            // 管理者が今の中身を見たか（見た人は出さない。計画 ui-redesign-1-plan.md 第4章）
+            active && typeof l.seen === 'boolean' ? ui.el('span', { class: l.seen ? 'tag ok' : 'tag', text: l.seen ? '確認ずみ' : 'まだ見ていません' }) : null]),
           ui.el('div', { text: LV.label(l) + (l.kind !== 'leave' ? '' : '') }),
           l.alloc && active ? ui.el('div', { class: 'sub', text: '振り分け: ' + (LV.allocText(l.alloc, l.kind) || '0') }) : null,
           l.note ? ui.el('div', { class: 'sub', text: 'メモ: ' + l.note }) : null,

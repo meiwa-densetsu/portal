@@ -6,6 +6,7 @@
  *   MP.portal.link(name, url)    … 外のサイトへのリンク（rel="noopener noreferrer"・target="_blank"）。URL が駄目なら文字だけ
  *   MP.portal.targetText(t, ch)  … 対象の説明（「全員」「工事部・事務」「田中 社員 ほか 2 人」）
  *   MP.portal.dateLabel(ms)      … 「11/18」
+ *   MP.portal.dayLabel(date)     … 「11月18日（水）」（日付の形でなければ空）
  */
 (function () {
   'use strict';
@@ -66,6 +67,12 @@
     return '';
   }
 
+  function dayLabel(v) {
+    if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return '';
+    var m = Number(v.slice(5, 7)), d = Number(v.slice(8, 10));
+    return m + '月' + d + '日（' + '日月火水木金土'.charAt(new Date(Date.UTC(Number(v.slice(0, 4)), m - 1, d)).getUTCDay()) + '）';
+  }
+
   /** 対象を選ぶ所（全員・部署・個人）。choices … { departments, people }。返す { el, get(), set(t) } */
   function targetPicker(idPrefix, choices) {
     var ui = MP.ui;
@@ -104,5 +111,5 @@
     };
   }
 
-  MP.portal = { urlOk: urlOk, link: link, body: body, targetText: targetText, dateLabel: dateLabel, targetPicker: targetPicker };
+  MP.portal = { urlOk: urlOk, link: link, body: body, targetText: targetText, dateLabel: dateLabel, dayLabel: dayLabel, targetPicker: targetPicker };
 })();

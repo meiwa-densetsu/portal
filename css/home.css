@@ -1,0 +1,70 @@
+/*
+ * ホームだけの見た目（計画 docs/plans/ui-redesign-1-plan.md）。色・間は style.css の :root の変数を使う。
+ * 最後の .closing-target だけは、ホームの「日報が抜けている人」から開く締めの画面（admin_closing.html）で使う
+ */
+.home-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.home-card, .home-admin, .home-group { background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--radius); overflow: hidden; }
+.home-card, .home-admin { margin-bottom: var(--sp-4); }
+.home-card > h2, .home-admin > h2 { margin: 0; padding: var(--sp-3) var(--sp-4); background: var(--c-primary-weak); }
+.home-card :focus-visible, .home-admin :focus-visible { outline-offset: -3px; } /* 枠からはみ出して切れないよう、内側に出す */
+#todo-title:focus { outline: none; } /* 押せない見出し。「もう一度」の後の読み上げの位置だけ */
+.home-rows { list-style: none; margin: 0; padding: 0; }
+
+/* 今日やること。行ぜんぶが 1 つのリンク */
+.home-todo {
+  display: flex; align-items: center; gap: var(--sp-3); min-height: 64px; padding: var(--sp-2) var(--sp-4);
+  border-top: 1px solid var(--c-line); color: inherit; text-decoration: none;
+}
+.home-todo .tag { flex: none; min-width: 4.2em; text-align: center; }
+.home-todo-text { flex: 1 1 0; min-width: 0; font-weight: 700; line-height: 1.5; }
+.home-todo small, .home-li small { display: block; font-size: var(--fs-small); font-weight: 400; color: var(--c-sub); }
+.home-go { flex: none; color: var(--c-primary); font-weight: 700; white-space: nowrap; }
+.home-state { margin: 0; padding: var(--sp-4); border-top: 1px solid var(--c-line); color: var(--c-sub); }
+.home-retry { padding: 0 var(--sp-4) var(--sp-4); }
+
+.home-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); margin-bottom: var(--sp-5); }
+.home-tiles .btn { min-height: 64px; font-size: 1.05em; }
+.home-tiles .primary { grid-column: 1 / -1; }
+
+/* 入口の 1 行 */
+.home-li {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); min-height: 48px; padding: var(--sp-1) var(--sp-4);
+  border-top: 1px solid var(--c-line); color: inherit; text-decoration: none; line-height: 1.5;
+}
+.home-li::after { content: "›"; flex: none; color: var(--c-primary); font-weight: 700; font-size: var(--fs-large); }
+.home-note { display: block; margin: 0; padding: var(--sp-2) var(--sp-4); color: var(--c-sub); font-size: var(--fs-small); }
+.home-posts .home-li, .home-posts .home-note { padding-left: var(--sp-6); }
+@media (hover: hover) { .home-todo:hover, .home-li:hover { background: var(--c-stripe); } }
+#todo-notes .home-li { font-size: var(--fs-small); color: var(--c-sub); }
+
+/* 管理者の仕事。幅の境目（700px）は page_home.js の WIDE と同じ */
+.home-group { border-width: 1px 0 0; border-radius: 0; }
+.home-group > summary {
+  display: flex; align-items: center; justify-content: space-between; min-height: 52px; padding: 0 var(--sp-4);
+  font-weight: 700; cursor: pointer; list-style: none;
+}
+.home-group > summary::-webkit-details-marker { display: none; }
+.home-group > summary::after { content: "▼"; color: var(--c-primary); font-size: var(--fs-small); }
+.home-group[open] > summary::after { content: "▲"; }
+.home-group .home-li { padding-left: var(--sp-6); }
+
+@media (min-width: 700px) {
+  .home-tiles { grid-template-columns: 1.4fr 1fr 1fr; }
+  .home-tiles .primary { grid-column: auto; }
+  .home-admin { background: none; border: 0; border-radius: 0; overflow: visible; }
+  .home-admin > h2 { background: none; padding: 0 0 var(--sp-2); }
+  .home-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-4); align-items: start; }
+  .home-group { border-width: 1px; border-radius: var(--radius); }
+  .home-group > summary { min-height: 0; padding: var(--sp-3) var(--sp-4); background: var(--c-primary-weak); line-height: 1.4; cursor: default; }
+  .home-group > summary::after, .home-group[open] > summary::after { content: none; }
+  .home-group .home-li { padding-left: var(--sp-4); }
+}
+@media (min-width: 900px) {
+  .home-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 0 var(--sp-5); align-items: start; }
+  .home-admin { grid-column: 1 / -1; }
+  .home-groups { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+.list > li.closing-target { background: var(--c-warn-weak); padding: var(--sp-3); border-radius: var(--radius); }
+.closing-target .item-title:focus { outline: 3px solid var(--c-primary); outline-offset: 0; }

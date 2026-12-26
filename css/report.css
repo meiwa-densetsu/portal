@@ -1,0 +1,77 @@
+/*
+ * 日報の 2 つの画面（1 日ずつ・表）だけの見た目（計画 docs/plans/ui-redesign-1-plan.md 第2章）。
+ * 色・間・文字の大きさは style.css の :root の変数を使う。クラスの頭は rp-
+ */
+
+/* ---------- 共通: 上の行（‹ 日付 › …）・帯・「…」の窓 ---------- */
+.rp-wrap { max-width: 720px; }
+.rp-head, .rp-nav { display: flex; align-items: center; gap: var(--sp-2); }
+.rp-head { margin-bottom: var(--sp-3); }
+.rp-head .rp-nav { flex: 1 1 auto; min-width: 0; }
+.rp-title { flex: 1 1 auto; min-width: 0; margin: 0; text-align: center; font-size: 18px; }
+.rp-title:focus { outline: none; }
+.rp-title.sun, .rp-days .sun .day-date { color: var(--c-danger); }
+.rp-title.sat, .rp-days .sat .day-date { color: var(--c-sat); }
+.btn.rp-sq { flex: 0 0 auto; width: var(--tap); padding: 0; font-weight: 700; font-size: var(--fs-large); line-height: 1; }
+.rp-gap { margin-bottom: var(--sp-3); }
+.rp-band {
+  display: flex; justify-content: space-between; align-items: center; gap: var(--sp-2);
+  width: 100%; min-height: var(--tap); margin: 0 0 var(--sp-3); padding: var(--sp-1) var(--sp-4);
+  border: 1px solid var(--c-line); border-radius: var(--radius); background: var(--c-surface); color: var(--c-primary);
+  font: inherit; font-weight: 700; text-align: left; cursor: pointer;
+}
+.rp-band.warn { background: var(--c-warn-weak); border-color: var(--c-warn); color: var(--c-warn); }
+.rp-band:disabled { opacity: 0.6; cursor: default; }
+.rp-go { flex: 0 0 auto; }
+.rp-after { margin-bottom: var(--sp-3); }
+.rp-menu { max-height: calc(100vh - 32px); overflow-y: auto; }
+.rp-hide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* ---------- 1 日の入力 ---------- */
+.rp-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); }
+.rp-quick { margin-bottom: var(--sp-3); }
+.rp-quick .btn { margin: 0; padding-left: var(--sp-2); padding-right: var(--sp-2); }
+.rp-leave { margin: 0 0 var(--sp-2); font-weight: 700; }
+#entries .entry { background: var(--c-surface); margin-bottom: var(--sp-3); }
+.rp-more { margin-bottom: var(--sp-3); }
+.rp-more > summary { min-height: var(--tap); display: flex; align-items: center; justify-content: space-between; color: var(--c-primary); font-weight: 700; cursor: pointer; list-style: none; }
+.rp-more > summary::-webkit-details-marker { display: none; }
+.rp-more > summary::after { content: '▼'; font-size: var(--fs-small); }
+.rp-more[open] > summary::after { content: '▲'; }
+.rp-sum { background: var(--c-primary-weak); border-radius: var(--radius); padding: var(--sp-2) var(--sp-3); }
+.rp-sum > * { margin: 0; }
+.rp-sum > * + * { margin-top: var(--sp-2); }
+.rp-work { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-4); }
+.rp-foot {
+  position: sticky; bottom: 0; z-index: 2; margin: var(--sp-3) calc(-1 * var(--sp-4)) var(--sp-4);
+  padding: var(--sp-2) var(--sp-4) calc(var(--sp-2) + env(safe-area-inset-bottom, 0px));
+  background: var(--c-surface); border-top: 1px solid var(--c-line);
+}
+.rp-foot .btn { min-height: 52px; }
+
+/* ---------- 一覧 ---------- */
+.rp-days { list-style: none; margin: 0 0 var(--sp-4); padding: 0; border: 1px solid var(--c-line); border-radius: var(--radius); background: var(--c-surface); overflow: hidden; }
+.rp-days li + li { border-top: 1px solid var(--c-line); }
+.rp-days .rp-row { width: 100%; min-height: 52px; border: 0; border-radius: 0; background: transparent; flex-wrap: wrap; }
+.rp-days .rp-row.selected { background: var(--c-primary-weak); }
+.rp-days .day-date { min-width: 8.5em; }
+.rp-days .day-kind { min-width: 0; }
+.rp-what { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--c-sub); font-size: var(--fs-small); }
+.rp-days .day-state { margin-left: 0; font-weight: 700; white-space: nowrap; }
+.rp-days .day-state.missing { background: var(--c-warn-weak); border: 1px solid var(--c-warn); border-radius: var(--radius); padding: 0 var(--sp-2); }
+
+/* ---------- 表（パソコン） ---------- */
+.rp-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2) var(--sp-4); margin-bottom: var(--sp-3); }
+.rp-tools .rp-title { padding: 0 var(--sp-2); }
+.rp-acts { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.rp-acts .btn { margin: 0; }
+.rp-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-5); margin-bottom: var(--sp-4); }
+.rp-bar p { margin: 0; }
+.rp-totals { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-5); margin: 0; }
+.rp-totals > div { display: flex; gap: var(--sp-2); }
+.rp-totals dt { color: var(--c-sub); }
+.rp-totals dd { margin: 0; font-weight: 700; }
+.rp-totals .bad dd, .rp-totals .bad dt { color: var(--c-danger); }
+.rp-grid th.grid-head.rp-edit, .rp-grid td.grid-cell.rp-edit:not(.in-sel):not(.err) { background: var(--c-warn-weak); }
+.rp-grid td.grid-cell.rp-late { color: var(--c-warn); font-weight: 700; }
+.rp-grid table.report-grid { min-width: 100%; }

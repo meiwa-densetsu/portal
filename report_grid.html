@@ -10,26 +10,28 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" href="icons/favicon-32.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="css/style.css?v=35">
-<script src="js/boot.js?v=35" defer></script>
-<script src="js/sw_register.js?v=35" defer></script>
-<script src="js/config.js?v=35" defer></script>
-<script src="js/store.js?v=35" defer></script>
-<script src="js/ui.js?v=35" defer></script>
-<script src="js/api.js?v=35" defer></script>
-<script src="js/report.js?v=35" defer></script>
-<script src="js/guard.js?v=35" defer></script>
-<script src="gen/calc_task.js?v=35" defer></script>
-<script src="js/remind.js?v=35" defer></script>
-<script src="gen/calc_worktime.js?v=35" defer></script>
-<script src="gen/calc_report.js?v=35" defer></script>
-<script src="js/bulk.js?v=35" defer></script>
-<script src="js/grid_core.js?v=35" defer></script>
-<script src="js/grid.js?v=35" defer></script>
-<script src="js/report_text.js?v=35" defer></script>
-<script src="gen/calc_leave.js?v=35" defer></script>
-<script src="js/leave_view.js?v=35" defer></script>
-<script src="js/page_report_grid.js?v=35" defer></script>
+<link rel="stylesheet" href="css/style.css?v=36">
+<link rel="stylesheet" href="css/report.css?v=36">
+<script src="js/boot.js?v=36" defer></script>
+<script src="js/sw_register.js?v=36" defer></script>
+<script src="js/config.js?v=36" defer></script>
+<script src="js/store.js?v=36" defer></script>
+<script src="js/ui.js?v=36" defer></script>
+<script src="js/api.js?v=36" defer></script>
+<script src="js/report.js?v=36" defer></script>
+<script src="js/guard.js?v=36" defer></script>
+<script src="gen/calc_task.js?v=36" defer></script>
+<script src="js/remind.js?v=36" defer></script>
+<script src="gen/calc_worktime.js?v=36" defer></script>
+<script src="gen/calc_report.js?v=36" defer></script>
+<script src="js/bulk.js?v=36" defer></script>
+<script src="js/grid_core.js?v=36" defer></script>
+<script src="js/grid.js?v=36" defer></script>
+<script src="js/report_text.js?v=36" defer></script>
+<script src="gen/calc_leave.js?v=36" defer></script>
+<script src="js/leave_view.js?v=36" defer></script>
+<script src="js/report_days.js?v=36" defer></script>
+<script src="js/page_report_grid.js?v=36" defer></script>
 </head>
 <body hidden>
 <header id="topbar" class="topbar" hidden></header>
@@ -38,10 +40,8 @@
 
 <div id="view" hidden>
   <h1 id="title">日報（表）</h1>
-  <p class="msg warn only-narrow">パソコン向けの画面です。スマホでは「1日ずつ入力」が使いやすいです。</p>
-  <div class="item-actions">
-    <a id="to-day" class="btn" href="report.html?view=day">1日ずつ入力</a>
-  </div>
+  <p class="msg warn only-narrow">パソコン向けの画面です。スマホでは「…」の「1 日ずつ入力する」が使いやすいです。</p>
+  <p id="closed-note" class="msg warn" hidden></p>
   <div id="admin-bar" class="card" hidden>
     <div class="field">
       <label for="emp-select">社員</label>
@@ -50,24 +50,26 @@
     <p id="other-note" class="msg warn" hidden></p>
   </div>
 
-  <p id="closed-note" class="msg warn" hidden></p>
-  <div class="period-nav">
-    <button type="button" id="prev" class="btn">前の期間</button>
-    <h2 id="period-label" class="period-label"></h2>
-    <button type="button" id="next" class="btn">次の期間</button>
+  <div class="rp-tools">
+    <div class="rp-nav">
+      <button type="button" id="prev" class="btn rp-sq" aria-label="前の月">‹</button>
+      <h2 id="period-label" class="rp-title"></h2>
+      <button type="button" id="next" class="btn rp-sq" aria-label="次の月">›</button>
+    </div>
+    <div class="rp-acts">
+      <button type="button" id="copy-prev" class="btn">前の日と同じに</button>
+      <button type="button" id="use-pattern" class="btn">いつもの勤務</button>
+      <button type="button" id="menu-btn" class="btn rp-sq" aria-label="そのほかの操作" aria-haspopup="dialog">…</button>
+      <button type="button" id="save" class="btn primary">保存</button>
+    </div>
   </div>
 
-  <div class="item-actions grid-tools">
-    <button type="button" id="save" class="btn primary">保存</button>
-    <button type="button" id="copy-prev" class="btn">前日と同じ</button>
-    <button type="button" id="use-pattern" class="btn">定型パターン</button>
-    <button type="button" id="bulk" class="btn">まとめて適用</button>
-    <button type="button" id="revert-row" class="btn">選んだ行を元に戻す</button>
-    <button type="button" id="revert-all" class="btn">保存していない変更をすべて取り消す</button>
-  </div>
-  <p class="sub">セルを選んで打つと入ります（Enter で下へ、矢印で移動）。Excel からの貼り付け・コピー、右下の小さな四角を下へ引っぱると写せます。時刻は「9」「930」でも入ります。昼・夜のどちらの欄に入れても、保存のときに時刻から日勤・夜勤を決め直します。</p>
+  <div id="grid" class="grid-box rp-grid"></div>
 
-  <div id="grid" class="grid-box"></div>
+  <div class="rp-bar">
+    <dl id="totals" class="rp-totals"></dl>
+    <p id="bar-note" class="sub"></p>
+  </div>
 
   <section id="conflicts" class="card" aria-labelledby="conflicts-title" hidden>
     <h2 id="conflicts-title">他の画面で更新された日</h2>
@@ -75,11 +77,23 @@
     <ul id="conflict-list" class="list"></ul>
   </section>
 
-  <div class="card">
-    <dl id="totals" class="kv"></dl>
-  </div>
-
   <a class="btn block" href="home.html">ホームへ戻る</a>
+
+  <dialog id="menu" class="rp-menu" aria-labelledby="menu-title">
+    <h2 id="menu-title">そのほかの操作</h2>
+    <div class="menu">
+      <a id="to-leave" class="btn" href="leave.html">休みを申請する</a>
+      <button type="button" id="toggle-night" class="btn">夜の勤務の欄を出す</button>
+      <button type="button" id="toggle-bal" class="btn">振替・不足の欄を出す</button>
+      <button type="button" id="bulk" class="btn">何日分もまとめて入れる</button>
+      <button type="button" id="revert-row" class="btn">選んだ行を元に戻す</button>
+      <button type="button" id="revert-all" class="btn">保存していないものを全部取り消す</button>
+      <a id="to-day" class="btn" href="report.html?view=day">1 日ずつ入力する（スマホ向け）</a>
+      <button type="button" id="pick-emp" class="btn">社員を選ぶ</button>
+      <button type="button" id="how-to" class="btn">使い方</button>
+      <button type="button" id="menu-close" class="btn">閉じる</button>
+    </div>
+  </dialog>
 </div>
 </main>
 </body>

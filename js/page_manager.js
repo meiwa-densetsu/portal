@@ -37,14 +37,17 @@
     function cellOf(d) {
       if (d.state === 'out') return { text: '－', title: '見られる部署にいない日', cls: 'out' };
       var due = d.companyType && d.companyType !== 'H' && d.date <= data.today; // 会社の出勤日で今日まで
+      // 休み・入れていない日を出さない部署の日（計画 ui-redesign-1-plan.md 第3章）: 「未」も休暇の頭文字も出さない
+      if (d.plain && d.state === 'missing') return { text: '', title: '', cls: '' };
+      var leave = d.plain ? null : d.leave;
       // 休暇（段階2・Q19）: 有給・振替・欠勤の名前（看護・介護は「休暇」）
-      if (d.leave && d.leave.label && d.state === 'missing') return { text: d.leave.label.charAt(0), title: d.leave.label + ' ' + fmt(d.leave.minutes), cls: '' };
+      if (leave && leave.label && d.state === 'missing') return { text: leave.label.charAt(0), title: leave.label + ' ' + fmt(leave.minutes), cls: '' };
       if (d.state === 'missing') return { text: due ? '未' : '', title: '未入力', cls: due ? 'missing' : '' };
-      if (d.leave && d.leave.label && d.state === 'workless') return { text: d.leave.label.charAt(0), title: d.leave.label + ' ' + fmt(d.leave.minutes) + '（時刻の無い日報）', cls: '' };
+      if (leave && leave.label && d.state === 'workless') return { text: leave.label.charAt(0), title: leave.label + ' ' + fmt(leave.minutes) + '（時刻の無い日報）', cls: '' };
       if (d.state === 'workless') return { text: '0:00', title: '勤務なし', cls: '' };
       var t = [d['昼_出社'] ? d['昼_出社'] + '〜' + d['昼_退社'] : '', d['夜_出社'] ? '夜 ' + d['夜_出社'] + '〜' + d['夜_退社'] : ''].filter(Boolean).join(' ');
-      var lv = d.leave && d.leave.label ? '（' + d.leave.label + ' ' + fmt(d.leave.minutes) + '）' : '';
-      return { text: fmt(d['実働']) + (d.furikae ? '+' : '') + (lv ? '・' + d.leave.label.charAt(0) : ''), title: t + (d.furikae ? '（所定を超えた ' + fmt(d.furikae) + '）' : '') + lv, cls: d.furikae ? 'over' : '' };
+      var lv = leave && leave.label ? '（' + leave.label + ' ' + fmt(leave.minutes) + '）' : '';
+      return { text: fmt(d['実働']) + (d.furikae ? '+' : '') + (lv ? '・' + leave.label.charAt(0) : ''), title: t + (d.furikae ? '（所定を超えた ' + fmt(d.furikae) + '）' : '') + lv, cls: d.furikae ? 'over' : '' };
     }
 
     function render() {
@@ -62,7 +65,7 @@
       var body = el('tbody', {}, data.people.map(function (p) {
         var work = 0, over = 0;
         p.days.forEach(function (d) { if (d.state === 'work' && typeof d['実働'] === 'number') work += d['実働']; if (d.furikae) over += d.furikae; });
-        var href = 'report.html?view=day&employee=' + encodeURIComponent(p.employeeId) + '&date=' + encodeURIComponent(data.period.from);
+        var href = 'report.html?view=day&employee=' + encodeURIComponent(p.employeeId) + '&date=' + encodeURIComponent(data.period.from) + '#list'; // 管理者も、期間の一覧から
         return el('tr', {}, [el('th', { class: 'name' }, [el('a', { href: href, text: p.name + (p.active ? '' : '（利用停止）') })])]
           .concat(p.days.map(function (d) { var c = cellOf(d); return el('td', { class: 'num ' + c.cls, title: c.title, text: c.text }); }))
           .concat([el('td', { class: 'num', text: fmt(work) }), el('td', { class: 'num', text: fmt(over) })]));

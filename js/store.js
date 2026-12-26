@@ -22,6 +22,8 @@
  *   mp_bulk_import:<社員ID>  localStorage  まとめて登録の、1 回の取り込みの全部の操作（{ at, count, items: [{ requestId, action }] } だけ。同 10-9）。
  *                  「取り込みを終える」・次の取り込みで消す。mp_bulk_ の記録は、ログアウトしたとき（clearBulk）と、別の人でログインしたとき（guard.js が clearBulk(社員ID)）にも消す。
  *                  「他の人も使う」のログインでは、まとめて登録を使わせない
+ *   mp_tasks_ho_seen  localStorage  タスクリストの申し送りの「見ました」の印（{ 社員ID: ["申し送りの番号:版|終わりの日"] }。文・名前は入れない。page_tasks.js）。
+ *                  終わりの日を過ぎたら消す。印を付けるときに、ほかの人の分を消す。共有のログインでは書かない
  *   mp_bulk_storage_check  localStorage  まとめて登録の、記録できるかの試し（書いてすぐ消す）
  *
  * パスワード・仮パスワード・招待の文字列・追加コードは保存しない

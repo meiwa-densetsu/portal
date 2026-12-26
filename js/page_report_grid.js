@@ -3,6 +3,7 @@
  *
  * 締めの期間1回分を表で直し、「保存」で直した日をまとめて送る（report.saveMany）。正しい日だけ保存され、誤りの日は状態の列に理由が出る。
  * 昼・夜の欄のどちらに入れても、保存のときに共有の計算（CalcReport.toSlots）が時刻から振り分け直す。
+ * 夜の勤務の 7 列と「振替・不足」は、ふだん隠す（計画 docs/plans/ui-redesign-1-plan.md 2-3）。夜の中身がどこかの行にあれば必ず出す（隠れた欄に値があるまま保存しない）。
  * 行ごとの requestId: 中身を変えたら作り直す。結果が分からない（NETWORK・INTERNAL・BUSY）ときは同じものを送り直す（3-7）
  */
 (function () {
@@ -14,6 +15,8 @@
     var CW = window.CalcWorktime;
     var GC = MP.gridCore;
     var T = MP.reportText;
+    var RD = MP.reportDays;                       // 「入れていない日」の数え方はここだけ（report_days.js）
+    var LV = MP.leaveView;
     var DOW = ['日', '月', '火', '水', '木', '金', '土'];
     var COLS = CR.INPUT_COLS;                     // 入力の15列（昼7・夜7・備考。施工内容は勤務ごと: 手順10b）
     var SLOT = { day: '昼_', night: '夜_' };
@@ -21,10 +24,14 @@
     var TIME_KEYS = ['arrive', 'start', 'end', 'leave'];
     var CALC = ['実働', '振替・不足', '状態'];
     var VIEW_KEY = 'mp_report_view';
+    var HOW_TO = 'セルを選んで打つと入ります（Enter で下へ、矢印で移動）。\n時刻は「9」「930」でも入ります。\nExcel からの貼り付け・コピーができます。右下の小さな四角を下へ引っぱると写せます。\n昼・夜のどちらの欄に入れても、保存のときに時刻から日勤・夜勤を決め直します。\n黄色の行は、まだ保存していません。';
 
     var me = null, data = null, target = null, grid = null, saving = false;
     var loading = false; // 期間・社員を読み込み直している間（表と保存を止める）
     var broken = false;  // 読み込んだ後の描画が例外で止まった（出ている見出し・表と data の社員が食い違うかもしれない）。描画が終わるまで、直すのも保存もしない
+    var stale = false;   // 保存した後、まだ期間を読み直せていない（入れていない日の数を出さない）
+    var picking = false; // 「社員を選ぶ」を押した
+    var wantNight = false, showNight = false, showBal = false; // 夜の勤務の 7 列（wantNight = 自分で出した）・振替と不足の列を出すか
     var rows = [];   // [{ day, base（サーバーの入力14列）, cur（今の入力）, baseVersion, rid, status, err, server, info }]
 
     function fmt(min) { return min === null || min === undefined ? '' : CW.formatHm(min); }
@@ -102,15 +109,82 @@
     var columns = [];
     function buildColumns() {
       columns = [];
-      ['day', 'night'].forEach(function (s) {
+      (showNight ? ['day', 'night'] : ['day']).forEach(function (s) {
         Object.keys(KEYS).forEach(function (k) {
-          var col = { key: SLOT[s] + KEYS[k], label: KEYS[k], group: s === 'day' ? '昼の勤務' : '夜の勤務', kind: TIME_KEYS.indexOf(k) >= 0 ? 'time' : k === 'direct' ? 'select' : 'text' };
+          var col = { key: SLOT[s] + KEYS[k], label: KEYS[k], group: !showNight ? '' : s === 'day' ? '昼の勤務' : '夜の勤務', kind: TIME_KEYS.indexOf(k) >= 0 ? 'time' : k === 'direct' ? 'select' : 'text' };
           if (k === 'direct') col.options = CR.DIRECT_VALUES.map(function (v) { return { value: v, text: v === '' ? 'なし' : v }; });
           columns.push(col);
         });
       });
       columns.push({ key: '備考', label: '備考', kind: 'text' });
-      CALC.forEach(function (k) { columns.push({ key: k, label: k, kind: 'calc' }); });
+      CALC.forEach(function (k) { if (k !== '振替・不足' || showBal) columns.push({ key: k, label: k, kind: 'calc' }); });
+    }
+
+    /** 夜の欄に中身のある行があるか（今の入力か、保存ずみの値） */
+    function hasNight() {
+      return rows.some(function (x) { return Object.keys(KEYS).some(function (k) { return x.cur[SLOT.night + KEYS[k]] !== '' || x.base[SLOT.night + KEYS[k]] !== ''; }); });
+    }
+
+    /** 表を作る（読み込んだとき・列を出し入れしたとき） */
+    function createGrid() {
+      buildColumns();
+      grid = MP.grid.create(ui.$('grid'), {
+        columns: columns, rowCount: rows.length, rowHead: rowHead,
+        value: function (i, c) { var col = columns[c]; return col.kind === 'calc' ? display(i, c) : rows[i].cur[col.key]; },
+        display: display, editable: editable, cellState: cellState, change: ui.drawing(change), // 表を直したときの描き直しも包む
+        notify: function (t, k) { ui.pageMessage(t, k === 'ok' ? 'ok' : 'warn'); },
+      });
+      ui.$('toggle-night').textContent = showNight ? '夜の勤務の欄をしまう' : '夜の勤務の欄を出す';
+      ui.$('toggle-bal').textContent = showBal ? '振替・不足の欄をしまう' : '振替・不足の欄を出す';
+    }
+
+    /** 列を出し入れした後に、表を作り直す。選んでいた行と列は、列の名前で合わせて選び直す */
+    function rebuildGrid() {
+      var s = grid.selection();
+      var keys = [columns[s.c1].key, columns[s.c2].key];
+      createGrid();
+      var at = keys.map(function (k) { for (var c = 0; c < columns.length; c++) if (columns[c].key === k) return c; return 0; });
+      grid.select(s.r1, at[0]);
+      if (s.r2 !== s.r1 || at[1] !== at[0]) { // 何マスも選んでいた: Shift を押しながら押したのと同じ
+        var td = ui.$('grid').querySelector('td[data-r="' + s.r2 + '"][data-c="' + at[1] + '"]');
+        td.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, shiftKey: true }));
+      }
+      if (saving || loading || broken) grid.setLocked(true);
+    }
+
+    function toggleNight() {
+      if (showNight && hasNight()) { ui.pageMessage('夜の勤務が入っている日があるので、夜の欄はしまえません', 'warn'); return; }
+      showNight = !showNight;
+      wantNight = showNight;
+      rebuildGrid();
+      showTools();
+    }
+
+    function toggleBal() {
+      showBal = !showBal;
+      rebuildGrid();
+      showTools();
+    }
+
+    /** 選んでいる行に合わせて、「前の日と同じに」の言葉と、「…」の行き先を変える */
+    function showTools() {
+      if (!grid || !rows.length) return;
+      var list = grid.selectedRows();
+      var d = rows[list[0]].day;
+      ui.$('copy-prev').textContent = list.length > 1 ? '選んだ ' + list.length + ' 日を前の日と同じに' : dateLabel(d) + ' を前の日と同じに';
+      var date = encodeURIComponent(d.date <= data.today ? d.date : data.days[0].date);
+      ui.$('to-day').href = 'report.html?view=day&date=' + date + (target ? '&employee=' + encodeURIComponent(target) : '');
+      ui.$('to-leave').href = 'leave.html?date=' + encodeURIComponent(d.date) + (target ? '&employeeId=' + encodeURIComponent(target) : '');
+    }
+
+    function rowHead(i) {
+      var d = rows[i].day, out = d.state === 'out'; // 部長の範囲外の日
+      // 休暇（段階2）: 行の見出しに「有」「振」「欠」と時刻（色だけに頼らない。古いサーバーの答えで leave が無くても落ちない）
+      // 休みを出さない部署の日（plain。計画 第3章）では、休みの印も会社の休みの印も出さない
+      var lv = d.plain ? '' : Array.isArray(d.leave) ? d.leave.map(function (l) { return LV.mark(l); }).join(' ') + (d.leaveAuto ? ' 自動' : '')
+        : d.leave && d.leave.label ? d.leave.label : ''; // 部長が他の人を見るときは { label, minutes } だけ
+      return { text: dateLabel(d) + (out ? '（範囲外）' : '') + (lv ? ' ' + lv : ''), label: dateLabel(d) + (out ? ' 範囲外' : '') + (lv ? ' 休み ' + lv : ''),
+        cls: (d.dow === 0 ? 'sun' : d.dow === 6 ? 'sat' : '') + (d.companyType === 'H' && !d.plain ? ' off' : '') + (isDirty(rows[i]) ? ' rp-edit' : '') };
     }
 
     /**
@@ -127,7 +201,7 @@
         if (!texts || !texts.length) return;
         var cur = x.cur;
         var col = cur['昼_出社'] ? '昼_施工内容' : cur['夜_出社'] ? '夜_施工内容' : (cur['昼_開始'] || cur['昼_終了'] || cur['昼_退社'] || cur['夜_開始'] || cur['夜_終了'] || cur['夜_退社']) ? null : '昼_施工内容';
-        if (!col || String(cur[col]).trim() !== '' || !editable(i, COLS.indexOf(col))) return;
+        if (!col || String(cur[col]).trim() !== '' || !rowEditable(i)) return;
         var fill = window.CalcTask.reportFill(texts, data.rules.REPORT.CONTENT_MAX, CR.textLength);
         if (fill.text === '') return;
         cur[col] = fill.text;
@@ -137,9 +211,12 @@
       return out;
     }
 
-    function editable(i, c) {
+    function editable(i, c) { return columns[c].kind !== 'calc' && rowEditable(i); }
+
+    /** その日を直せるか */
+    function rowEditable(i) {
       var d = rows[i].day;
-      return !saving && c < COLS.length && data.editable && d.canCalc && d.date <= data.today &&
+      return !saving && data.editable && d.canCalc && d.date <= data.today &&
         data.firstDate !== null && d.date >= data.firstDate && rows[i].status !== 'conflict';
     }
 
@@ -154,7 +231,10 @@
       if (isDirty(x)) return '保存していない' + (a.info ? '・' + a.info : '');
       if (x.status === 'saved') return '保存しました';
       if (d.needsRecalc) return '計算し直しが要る（管理者）';
-      return '';
+      if (d.state === 'out' || d.plain || hasInput(x.cur)) return '';
+      if (RD.isMissing(d, data.today)) return 'まだ';
+      if (Array.isArray(d.leave) && d.leaveDay) return LV.dayContent(d.leave);
+      return d.companyType === 'H' ? '休み' : '';
     }
 
     var cache = [];
@@ -178,13 +258,13 @@
       var col = columns[c], x = rows[i], a = cache[i] || {};
       if (col.key === '状態') {
         var t = statusText(i, a);
-        var cls = x.status === 'conflict' || (x.status === 'error' && x.err) || a.first ? 'st-err' : x.status === 'unknown' || isDirty(x) ? 'st-dirty' : x.status === 'saved' ? 'st-ok' : '';
-        return { cls: cls, title: t };
+        var cls = x.status === 'conflict' || (x.status === 'error' && x.err) || a.first ? 'st-err' : x.status === 'unknown' || isDirty(x) ? 'st-dirty' : x.status === 'saved' ? 'st-ok' : t === 'まだ' ? 'rp-late' : '';
+        return { cls: cls + (isDirty(x) ? ' rp-edit' : ''), title: t };
       }
-      if (col.kind === 'calc') return {};
+      if (col.kind === 'calc') return { cls: isDirty(x) ? 'rp-edit' : '' };
       var msg = a.cell && a.cell[col.key];
       var dirty = x.cur[col.key] !== x.base[col.key];
-      return { cls: (msg ? 'err' : '') + (dirty ? ' dirty' : ''), title: msg || '' };
+      return { cls: (msg ? 'err' : '') + (dirty ? ' dirty' : '') + (isDirty(x) ? ' rp-edit' : ''), title: msg || '' };
     }
 
     function change(list) {
@@ -208,7 +288,8 @@
 
     function after() {
       analyzeAll();
-      if (grid) grid.refresh();
+      if (grid && !showNight && hasNight()) { showNight = true; rebuildGrid(); } // 夜の中身が入ったら、夜の欄を必ず出す
+      else if (grid) grid.refresh();
       renderSummary();
     }
 
@@ -216,8 +297,13 @@
       var work = 0, dirty = 0, errs = 0;
       cache.forEach(function (a, i) { if (a.work) work += a.work; if (isDirty(rows[i])) dirty++; if (a.first || rows[i].status === 'error' || rows[i].status === 'conflict') errs++; });
       var dl = ui.clear(ui.$('totals'));
-      [['実働の合計', fmt(work) || '0:00'], ['保存していない日', dirty + '日'], ['誤りのある日', errs + '日']]
-        .forEach(function (kv) { dl.appendChild(ui.el('dt', { text: kv[0] })); dl.appendChild(ui.el('dd', { text: kv[1] })); });
+      var list = [['実働の合計', fmt(work) || '0:00']];
+      if (!RD.allPlain(data) && !stale) list.push(['入れていない日', RD.missing(data).length + '日']);
+      list.push(['保存していない日', dirty + '日'], ['誤りのある日', errs + '日', errs > 0]);
+      list.forEach(function (kv) { dl.appendChild(ui.el('div', { class: kv[2] ? 'bad' : '' }, [ui.el('dt', { text: kv[0] }), ui.el('dd', { text: kv[1] })])); });
+      ui.$('bar-note').textContent = dirty ? '黄色の行は、まだ保存していません' : '時刻は「9」や「930」と打っても入ります';
+      ui.$('save').textContent = dirty ? '保存（' + dirty + ' 日分）' : '保存';
+      showTools();
       ui.$('save').disabled = saving || loading || broken || !data.editable || MP.guard.viewing(); // 社員の画面を見ている間は保存しない
       renderConflicts();
     }
@@ -264,6 +350,7 @@
         me = r.me;
         if (!r.res.ok) { ui.pageMessage(r.res.message, 'error'); return; }
         data = r.res.data;
+        stale = false;
         broken = true; // 描画が最後まで終わったら外す
         try {
           drawLoaded();
@@ -288,21 +375,9 @@
       ui.$('view').hidden = false;
       if (filled.days) ui.pageMessage('完了したタスクから ' + filled.days + ' 日分の施工内容を入れました（黄色の行）' + (filled.cutDays ? '。うち ' + filled.cutDays + ' 日分は、長いため一部だけ' : '') + '。確かめて保存してください', 'info');
       renderHead();
-      buildColumns();
       analyzeAll();
-      grid = MP.grid.create(ui.$('grid'), {
-        columns: columns, rowCount: rows.length,
-        rowHead: function (i) {
-          var d = rows[i].day, out = d.state === 'out'; // 部長の範囲外の日
-          // 休暇（段階2）: 行の見出しに「有」「振」「欠」と時刻（色だけに頼らない。古いサーバーの答えで leave が無くても落ちない）
-          var lv = Array.isArray(d.leave) ? d.leave.map(function (l) { return MP.leaveView.mark(l); }).join(' ') + (d.leaveAuto ? ' 自動' : '')
-            : d.leave && d.leave.label ? d.leave.label : ''; // 部長が他の人を見るときは { label, minutes } だけ
-          return { text: dateLabel(d) + (out ? '（範囲外）' : '') + (lv ? ' ' + lv : ''), label: dateLabel(d) + (out ? ' 範囲外' : '') + (lv ? ' 休み ' + lv : ''), cls: (d.dow === 0 ? 'sun' : d.dow === 6 ? 'sat' : '') + (d.companyType === 'H' ? ' off' : '') };
-        },
-        value: function (i, c) { var col = columns[c]; return col.kind === 'calc' ? display(i, c) : rows[i].cur[col.key]; },
-        display: display, editable: editable, cellState: cellState, change: ui.drawing(change), // 表を直したときの描き直しも包む
-        notify: function (t, k) { ui.pageMessage(t, k === 'ok' ? 'ok' : 'warn'); },
-      });
+      showNight = wantNight || hasNight(); // 夜の中身のある期間は、はじめから出す
+      createGrid();
       var todayRow = 0;
       rows.forEach(function (x, i) { if (x.day.date <= data.today) todayRow = i; });
       grid.select(todayRow, 0);
@@ -315,7 +390,7 @@
      * 描画が終わった後（ui.run の外）に呼ぶと、道具を押せる形に戻す（道具を止めるのはここだけ）
      */
     function lockBroken() {
-      ['copy-prev', 'use-pattern', 'bulk', 'revert-row', 'revert-all'].forEach(function (id) { ui.$(id).disabled = broken; });
+      ['copy-prev', 'use-pattern', 'bulk', 'revert-row', 'revert-all', 'toggle-night', 'toggle-bal'].forEach(function (id) { ui.$(id).disabled = broken; });
       if (!broken) return;
       if (grid) grid.setLocked(true);
       ui.$('save').disabled = true;
@@ -327,7 +402,9 @@
       ui.$('title').textContent = target ? data.employee.name + 'さんの日報（表' + (data.viewOnly ? '・見るだけ' : '') + '）' : '日報（表）';
       ui.$('period-label').textContent = data.period.label;
       ui.$('next').disabled = !data.nextDate;
-      ui.$('admin-bar').hidden = !admin;
+      ui.$('admin-bar').hidden = !admin || !(target || picking); // ふだんは「…」の「社員を選ぶ」から
+      ui.$('pick-emp').hidden = !admin;
+      ui.$('to-leave').hidden = !data.leaveReady || !!data.viewOnly || MP.guard.viewing();
       if (admin) {
         var sel = ui.clear(ui.$('emp-select'));
         (data.employees || []).forEach(function (e) {
@@ -342,7 +419,6 @@
       var note = !closed ? '' : data.editable ? '締めた期間です。直すと修正履歴に残ります。' : 'この期間は締めました。直すときは管理者に頼んでください。';
       ui.$('closed-note').hidden = !note;
       ui.$('closed-note').textContent = note;
-      ui.$('to-day').href = 'report.html?view=day&date=' + encodeURIComponent(data.days[0].date) + (target ? '&employee=' + encodeURIComponent(target) : '');
     }
 
     function confirmLeave() {
@@ -381,17 +457,20 @@
         var call;
         try { call = MP.api.call('report.saveMany', { employeeId: target, days: send.map(function (s) { return s.day; }) }); } catch (e) { call = Promise.reject(e); }
         return Promise.resolve(call).then(function (res) {
-          if (ui.isBroken()) return; // 「読み込み直す」だけにした後に届いた返事では、描き直さない
-          saving = false;
-          grid.setLocked(false);
-          ui.$('emp-select').disabled = false;
+          if (ui.isBroken()) return null; // 「読み込み直す」だけにした後に届いた返事では、描き直さない
+          var unlock = function () {
+            saving = false;
+            grid.setLocked(false);
+            ui.$('emp-select').disabled = false;
+          };
           if (!res.ok) {
+            unlock();
             var unknown = res.code === 'NETWORK' || res.code === 'INTERNAL' || res.code === 'BUSY';
             if (unknown) send.forEach(function (s) { s.x.status = 'unknown'; }); // 同じ requestId のまま次の「保存」で送り直す
             ui.pageMessage(unknown ? '保存できたか分かりません。もう一度「保存」を押してください（同じ内容は二重になりません）' : res.message, 'error');
             if (MP.report) MP.report.attach(res); // 文を書き換えて出す場合も、その失敗のボタンをつなぐ
             after();
-            return;
+            return null;
           }
           var byDate = {};
           res.data.results.forEach(function (r) { byDate[r.date] = r; });
@@ -410,9 +489,20 @@
             }
           });
           var d = res.data;
-          ui.pageMessage(d.saved + ' 日を保存しました' + (d.failed ? '。' + d.failed + ' 日は保存できませんでした（状態の列を見てください）' : '') +
-            (skipped ? '。誤りのある ' + skipped + ' 日は送っていません' : ''), d.failed || skipped ? 'warn' : 'ok');
+          var finish = function (note) {
+            unlock();
+            ui.pageMessage(d.saved + ' 日を保存しました' + (note || '') + (d.failed ? '。' + d.failed + ' 日は保存できませんでした（状態の列を見てください）' : '') +
+              (skipped ? '。誤りのある ' + skipped + ' 日は送っていません' : ''), note || d.failed || skipped ? 'warn' : 'ok');
+            after();
+          };
+          if (!data.leaveReady || !d.saved) { finish(''); return null; }
+          // 休みの埋め方と「入れていない日」の数が変わるので、期間を読み直す（表の入力・状態はそのまま）
+          stale = true;
           after();
+          return refreshDays().then(function (ok) {
+            if (ui.isBroken()) return;
+            finish(ok ? '' : '。一覧は読み直せませんでした');
+          });
         }, function (e) {
           // 例外で終わったときも、止めた表・社員の選択・保存を戻す（同じ requestId のまま、次の「保存」で送り直す）
           saving = false;
@@ -427,13 +517,37 @@
       }));
     }
 
-    // ------------------------------------------------------------------ 元に戻す・前日と同じ・定型パターン・まとめて適用
+    /**
+     * 保存した後の読み直し。日ごとの情報（day）だけを新しくする。書きかけ・誤り・競合の行の入力と版は変えない。読めたら true。
+     * 読めなくても保存はできているので、例外にはしない
+     */
+    function refreshDays() {
+      var call;
+      try { call = MP.api.call('report.period', { employeeId: target, date: data.days[0].date }); } catch (e) { call = Promise.reject(e); }
+      return Promise.resolve(call).then(function (res) { return res; }, function () { return { ok: false }; }).then(ui.drawing(function (res) {
+        if (ui.isBroken() || !res.ok || res.data.days.length !== rows.length) return false;
+        data = res.data;
+        stale = false;
+        rows.forEach(function (x, i) {
+          var clean = !isDirty(x) && (x.status === '' || x.status === 'saved');
+          x.day = data.days[i];
+          if (!clean) return;
+          x.base = inputOf(x.day.row);
+          x.cur = inputOf(x.day.row);
+          x.baseVersion = x.day.recordVersion;
+        });
+        renderHead();
+        return true;
+      }));
+    }
+
+    // ------------------------------------------------------------------ 元に戻す・前の日と同じ・いつもの勤務（サーバーでの名前は「定型パターン」のまま）・まとめて入れる
 
     function setRows(list, make, what) {
       if (broken) return; // 描画が止まった後（出ている表と data の社員が食い違うかもしれない）
       var n = 0, skip = 0;
       list.forEach(function (i) {
-        if (!editable(i, 0)) { skip++; return; }
+        if (!rowEditable(i)) { skip++; return; }
         var v = make(i);
         if (!v) { skip++; return; }
         rows[i].cur = v;
@@ -442,7 +556,7 @@
         n++;
       });
       after();
-      ui.pageMessage(what + ': ' + n + ' 日に入れました' + (skip ? '（' + skip + ' 日は飛ばしました）' : ''), n ? 'ok' : 'warn');
+      ui.pageMessage((typeof what === 'function' ? what() : what) + ': ' + n + ' 日に入れました' + (skip ? '（' + skip + ' 日は飛ばしました）' : ''), n ? 'ok' : 'warn');
     }
 
     function revertSelected() {
@@ -462,14 +576,21 @@
       }));
     }
 
+    /** 選んだ行に、直前に入れてある日の中身を写す（備考も）。期間の中に無ければ、期間の前の日 */
     function copyPrev() {
-      setRows(grid.selectedRows(), function (i) {
-        var prev = i > 0 ? rows[i - 1].cur : inputOf(data.neighbors ? data.neighbors.before.input : null);
-        return hasInput(prev) ? Object.assign({}, prev) : null;
-      }, '前日と同じ');
+      var list = grid.selectedRows();
+      var from = '';
+      setRows(list, function (i) {
+        for (var j = i - 1; j >= 0; j--) if (hasInput(rows[j].cur)) { from = from || dateLabel(rows[j].day); return Object.assign({}, rows[j].cur); }
+        var before = data.neighbors && data.neighbors.before;
+        var inp = inputOf(before ? before.input : null);
+        if (!hasInput(inp)) return null;
+        from = from || Number(before.date.slice(5, 7)) + '/' + Number(before.date.slice(8, 10));
+        return inp;
+      }, function () { return from ? from + ' と同じ' : '前の日と同じ'; });
     }
 
-    /** 定型パターンを、入力の15列（備考は今のまま）にする */
+    /** いつもの勤務を、入力の15列（備考は今のまま）にする */
     function patternInput(p, keepNote) {
       var R = data.rules;
       var s = CR.toSlots(CR.normalizeDay({ entries: p.entries, note: '' }, R), CW, R);
@@ -487,30 +608,30 @@
 
     function choosePattern() {
       var list = data.patterns || [];
-      if (!list.length) return ui.notice('定型パターン', 'まだ定型パターンがありません。1日ずつの画面で「定型パターンにする」から登録できます').then(function () { return null; });
+      if (!list.length) return ui.notice('いつもの勤務', 'まだ「いつもの勤務」がありません。「…」の「1 日ずつ入力する」で勤務を入れてから、「…」で登録できます').then(function () { return null; });
       var buttons = list.map(function (p, k) { return { label: p.name, value: k }; });
       buttons.push({ label: 'やめる', value: null });
-      return ui.dialog({ title: '定型パターンを選ぶ', text: '選んだ行に入れます（備考は変えません）', buttons: buttons }).then(function (k) { return k === null || k === undefined ? null : list[k]; });
+      return ui.dialog({ title: 'いつもの勤務', text: '選んだ行に入れます（備考は変えません）', buttons: buttons }).then(function (k) { return k === null || k === undefined ? null : list[k]; });
     }
 
     function usePattern() {
       var rowsSel = grid.selectedRows();
       choosePattern().then(ui.drawing(function (p) {
         if (!p) return;
-        setRows(rowsSel, function (i) { return patternInput(p, rows[i].cur['備考']); }, '定型パターン「' + p.name + '」');
+        setRows(rowsSel, function (i) { return patternInput(p, rows[i].cur['備考']); }, 'いつもの勤務「' + p.name + '」');
       }));
     }
 
     function bulkApply() {
       var src = grid.selectedRows()[0];
-      var dates = rows.filter(function (x, i) { return editable(i, 0); }).map(function (x) { return x.day.date; });
-      if (!dates.length) { ui.notice('まとめて適用', '直せる日がありません'); return; }
+      var dates = rows.filter(function (x, i) { return rowEditable(i); }).map(function (x) { return x.day.date; });
+      if (!dates.length) { ui.notice('まとめて入れる', '直せる日がありません'); return; }
       var opts = function (id, sel) {
         return ui.el('select', { id: id }, dates.map(function (d) { return ui.el('option', { value: d, text: dateLabel(rows.filter(function (x) { return x.day.date === d; })[0].day), selected: d === sel }); }));
       };
       var dows = [1, 2, 3, 4, 5, 6, 0];
       var source = ui.el('select', { id: 'bulk-source' }, [ui.el('option', { value: 'row', text: '選んでいる行（' + dateLabel(rows[src].day) + '）の中身' })]
-        .concat((data.patterns || []).map(function (p, k) { return ui.el('option', { value: 'p' + k, text: '定型パターン「' + p.name + '」' }); })));
+        .concat((data.patterns || []).map(function (p, k) { return ui.el('option', { value: 'p' + k, text: 'いつもの勤務「' + p.name + '」' }); })));
       // ダイアログは閉じると消えるので、値は作った要素から読む
       var fromSel = opts('bulk-from', dates[0]), toSel = opts('bulk-to', dates[dates.length - 1]);
       var dowBox = {};
@@ -527,7 +648,7 @@
         ui.el('label', { class: 'check' }, [overBox, 'もう入っている日も上書きする']),
         ui.el('label', { class: 'check' }, [skipBox, '会社の休みの日（所定が無い・分からない日）を除く']),
       ]);
-      ui.dialog({ title: 'まとめて適用', text: '表の上に入れます。保存は「保存」ボタンで。', body: body, buttons: [{ label: '入れる', value: true, kind: 'primary' }, { label: 'やめる', value: false }] }).then(ui.drawing(function (ok) {
+      ui.dialog({ title: 'まとめて入れる', text: '表の上に入れます。保存は「保存」ボタンで。', body: body, buttons: [{ label: '入れる', value: true, kind: 'primary' }, { label: 'やめる', value: false }] }).then(ui.drawing(function (ok) {
         if (!ok) return;
         var from = fromSel.value, to = toSel.value;
         var on = {};
@@ -536,7 +657,7 @@
         var sv = source.value;
         var base = sv === 'row' ? Object.assign({}, rows[src].cur) : null;
         var pat = sv === 'row' ? null : data.patterns[Number(sv.slice(1))];
-        if (base && !hasInput(base)) { ui.notice('まとめて適用', '選んでいる行が空です。中身の入った行を選んでから使ってください'); return; }
+        if (base && !hasInput(base)) { ui.notice('まとめて入れる', '選んでいる行が空です。中身の入った行を選んでから使ってください'); return; }
         var list = [];
         rows.forEach(function (x, i) {
           var d = x.day;
@@ -545,7 +666,7 @@
           if (skipOff && !(d.companyScheduled > 0)) return;
           list.push(i);
         });
-        setRows(list, function (i) { return pat ? patternInput(pat, rows[i].cur['備考']) : Object.assign({}, base); }, 'まとめて適用');
+        setRows(list, function (i) { return pat ? patternInput(pat, rows[i].cur['備考']) : Object.assign({}, base); }, 'まとめて入れる');
 
       }));
     }
@@ -603,11 +724,25 @@
     ui.$('bulk').addEventListener('click', ui.drawing(bulkApply));
     ui.$('revert-row').addEventListener('click', ui.drawing(revertSelected));
     ui.$('revert-all').addEventListener('click', ui.drawing(revertAll));
+    ui.$('toggle-night').addEventListener('click', ui.drawing(toggleNight));
+    ui.$('toggle-bal').addEventListener('click', ui.drawing(toggleBal));
+    MP.reportMenu.wire();
+    ui.$('menu-btn').addEventListener('click', ui.drawing(function () { if (grid) grid.commitEdit(); MP.reportMenu.open(); }));
+    ui.$('pick-emp').addEventListener('click', ui.drawing(function () {
+      picking = true;
+      ui.$('admin-bar').hidden = false;
+      ui.$('emp-select').focus();
+    }));
+    ui.$('how-to').addEventListener('click', ui.drawing(function () { ui.notice('使い方', HOW_TO); }));
+    // 選んだ行が変わったら「◯/◯ を前の日と同じに」の日付を直す（表の部品は選んだことを知らせないので、押した・打った後に見る）
+    ['mousedown', 'mouseup', 'keydown'].forEach(function (type) {
+      ui.$('grid').addEventListener(type, function () { window.setTimeout(ui.drawing(showTools), 0); });
+    });
     ui.$('to-day').addEventListener('click', ui.drawing(function (ev) {
       ev.preventDefault();
       if (saving) return;
       var href = ui.$('to-day').href;
-      confirmLeave().then(ui.drawing(function (ok) { if (ok && !ui.isBroken()) { rows.forEach(function (x) { x.cur = x.base; }); remember('day'); window.location.href = href; } }));
+      confirmLeave().then(ui.drawing(function (ok) { if (ok && !ui.isBroken()) { rows.forEach(function (x) { x.cur = Object.assign({}, x.base); }); after(); remember('day'); window.location.href = href; } }));
     }));
     window.addEventListener('beforeunload', function (ev) { if (anyDirty() || saving) { ev.preventDefault(); ev.returnValue = ''; } });
 
