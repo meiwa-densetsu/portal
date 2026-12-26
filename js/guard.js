@@ -80,6 +80,9 @@
     });
   }
 
+  /** 上の帯の「使い方」（js/manual.js）。各画面の見出しの「？ 使い方」もここで付ける */
+  function help() { MP.manual.mark(); return MP.manual.button(); }
+
   function renderTopbar(me, opts) {
     var ui = MP.ui;
     var bar = ui.$('topbar');
@@ -91,7 +94,7 @@
       var band = ui.el('div', { class: 'topbar-inner viewas-bar', role: 'status' });
       band.appendChild(ui.el('span', { class: 'topbar-who', id: 'who', text: me.viewAs.name + 'さんの画面を見ています（見るだけ・保存はできません）' }));
       band.appendChild(ui.el('button', { type: 'button', class: 'btn', id: 'viewas-end', text: '終わる', on: { click: endViewAs } }));
-      bar.appendChild(ui.el('div', { class: 'topbar-inner' }, [ui.el('a', { class: 'topbar-home', href: 'home.html', text: '名和電設ポータル' })]));
+      bar.appendChild(ui.el('div', { class: 'topbar-inner' }, [ui.el('a', { class: 'topbar-home', href: 'home.html', text: '名和電設ポータル' }), help()]));
       bar.appendChild(band);
       bar.hidden = false;
       return;
@@ -102,6 +105,7 @@
       ? ui.el('span', { class: 'topbar-home', text: '名和電設ポータル' })
       : ui.el('a', { class: 'topbar-home', href: 'home.html', text: '名和電設ポータル' }));
     inner.appendChild(ui.el('span', { class: 'topbar-who', id: 'who', text: me.name + ' でログイン中' }));
+    if (!me.mustChangePassword) inner.appendChild(help());
     inner.appendChild(ui.el('button', { type: 'button', class: 'btn', id: 'logout', text: 'ログアウト', on: { click: logout } }));
     bar.appendChild(inner);
     bar.hidden = false;

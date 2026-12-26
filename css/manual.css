@@ -1,0 +1,115 @@
+/*
+ * アプリの中の「使い方」（js/manual.js）。色・大きさは style.css の変数だけを使う
+ */
+
+/* ---- 開くボタン ---- */
+.manual-btn {
+  float: right; margin: 0 0 var(--sp-2) var(--sp-3); min-height: var(--tap); padding: 0 var(--sp-3);
+  font: inherit; font-size: var(--fs-small); font-weight: 700; color: var(--c-primary);
+  background: transparent; border: 1px solid var(--c-line-strong); border-radius: var(--radius); cursor: pointer;
+}
+.tk-top .manual-btn { order: 1; margin: 0 0 0 auto; }
+.manual-btn + h1 ~ * { clear: right; } /* 見出しの下の並びが、ボタンの分だけ狭くならないように */
+/* スマホの幅で、上の帯を 1 段のまま保つ */
+@media (max-width: 480px) {
+  .topbar-inner:not(.viewas-bar) { flex-wrap: nowrap; padding-left: var(--sp-3); padding-right: var(--sp-3); }
+  .topbar-inner:not(.viewas-bar) .topbar-home { flex: none; font-size: 15px; }
+  .topbar-inner:not(.viewas-bar) .topbar-who { flex: 1 1 0; min-width: 0; font-size: 12px; line-height: 1.3; text-align: right; }
+  .topbar-inner:not(.viewas-bar) .btn { flex: none; padding: var(--sp-1) var(--sp-2); font-size: var(--fs-small); }
+}
+
+/* ---- 窓 ---- */
+dialog.manual {
+  width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; border-radius: 0;
+  background: var(--c-bg); overflow: hidden;
+}
+dialog.manual[open] { display: flex; flex-direction: column; }
+.manual-head {
+  flex: none; display: flex; align-items: center; justify-content: space-between; padding: var(--sp-1) var(--sp-4);
+  background: var(--c-primary); color: var(--c-primary-text);
+}
+.manual-head .btn { background: transparent; color: inherit; border-color: currentColor; }
+.manual-note { flex: none; padding: 0 var(--sp-4); }
+.manual-note:empty { display: none; }
+.manual-note > :first-child { margin-top: var(--sp-5); }
+.manual-body { flex: 1; min-height: 0; overflow-y: auto; }
+.manual-side, .manual-main { padding: var(--sp-4); }
+.manual-main, .manual-body.open .manual-side { display: none; }
+.manual-body.open .manual-main { display: block; }
+.manual-side label { display: block; font-weight: 700; margin-bottom: var(--sp-1); }
+.manual-side > .sub { margin: var(--sp-2) 0; }
+
+.manual-toc h3 { font-size: var(--fs-small); color: var(--c-sub); margin: var(--sp-5) 0 var(--sp-1); }
+.manual-toc ul { list-style: none; margin: 0; padding: 0; background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--radius); overflow: hidden; }
+.manual-toc li + li { border-top: 1px solid var(--c-line); }
+.manual-toc button {
+  display: block; width: 100%; min-height: var(--tap); padding: var(--sp-2) var(--sp-3); text-align: left;
+  font: inherit; line-height: 1.5; color: inherit; background: transparent; border: 0; cursor: pointer;
+}
+.manual-toc button:focus-visible, .manual-steps button:focus-visible { outline-offset: -3px; }
+.manual-toc button[aria-current] { background: var(--c-primary-weak); font-weight: 700; }
+
+.manual-main h2 { font-size: var(--fs-large); margin: var(--sp-3) 0 var(--sp-1); }
+.manual-main h2:focus { outline: none; }
+
+/* ---- 再生 ---- */
+.manual-tabs { display: flex; gap: var(--sp-2); margin-bottom: var(--sp-2); }
+.manual-tabs .btn { font-size: var(--fs-small); padding: 0 var(--sp-3); }
+.manual-tabs .btn[aria-pressed="true"] { color: var(--c-primary-text); background: var(--c-primary); }
+.manual-tabs .sub { margin: 0; }
+.manual-frame { position: relative; overflow: hidden; margin: 0 auto; background: var(--c-surface); border: 1px solid var(--c-line-strong); border-radius: var(--radius); box-sizing: content-box; }
+.manual-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.manual-screen { display: block; border: 0; pointer-events: none; }
+.manual-cover { position: absolute; inset: 0; }
+.manual-cursor {
+  position: absolute; left: 0; top: 0; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%;
+  border: 4px solid var(--c-danger); background: rgba(179, 38, 30, 0.18); transition: transform 0.45s ease-in-out;
+}
+.manual-cursor.now { transition: none; }
+.manual-cursor::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 4px solid var(--c-danger); opacity: 0; }
+.manual-cursor.press::after { animation: manual-press 0.45s ease-out; }
+@keyframes manual-press { from { opacity: 1; transform: scale(1); } to { opacity: 0; transform: scale(2.6); } }
+.manual-big { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); min-width: 9em; min-height: 56px; }
+.manual-cap { margin: var(--sp-2) 0; padding: var(--sp-2) var(--sp-3); min-height: 48px; background: var(--c-text); color: var(--c-primary-text); border-radius: var(--radius); font-weight: 700; line-height: 1.6; }
+.manual-cap b { margin-right: var(--sp-2); }
+.manual-ctl { display: flex; gap: var(--sp-2); }
+.manual-ctl .btn { flex: 1 1 0; padding: var(--sp-2) var(--sp-1); }
+.manual-steps { list-style: none; margin: var(--sp-4) 0 0; padding: 0; }
+.manual-steps li + li { margin-top: var(--sp-2); }
+.manual-steps button {
+  display: flex; gap: var(--sp-3); width: 100%; min-height: var(--tap); padding: var(--sp-3); text-align: left;
+  font: inherit; line-height: 1.6; color: inherit; background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--radius); cursor: pointer;
+}
+.manual-steps b { flex: none; width: 1.6em; text-align: center; background: var(--c-primary-weak); border-radius: 4px; align-self: flex-start; }
+.manual-steps button[aria-current] { border-color: var(--c-primary); background: var(--c-primary-weak); }
+.manual-steps button[aria-current] b { background: var(--c-primary); color: var(--c-primary-text); }
+
+.manual-box { background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--radius); padding: var(--sp-3) var(--sp-4); margin-top: var(--sp-4); }
+.manual-box h3 { font-size: var(--fs-base); margin: 0 0 var(--sp-1); }
+.manual-box :not(:first-child):is(h3) { margin-top: var(--sp-4); }
+.manual-box > :last-child { margin-bottom: 0; }
+.manual-box li + li { margin-top: var(--sp-1); }
+.manual-box.warn { background: var(--c-warn-weak); border-color: var(--c-warn); }
+.manual-link { display: block; min-height: var(--tap); padding: 0; font: inherit; text-align: left; color: var(--c-primary); text-decoration: underline; background: none; border: 0; cursor: pointer; }
+
+@media (min-width: 960px) {
+  .manual-body { display: flex; overflow: hidden; }
+  .manual-side, .manual-body.open .manual-side { display: block; flex: none; width: 320px; overflow-y: auto; border-right: 1px solid var(--c-line); }
+  .manual-main, .manual-body.open .manual-main { display: block; flex: 1; min-width: 0; overflow-y: auto; padding: var(--sp-4) var(--sp-5) var(--sp-6); }
+  .manual-back { display: none; }
+  /* スマホの見本は縦に長いので、手順の文を右に並べる */
+  .manual-player.narrow { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: var(--sp-5); align-items: start; }
+  .manual-player.narrow .manual-steps { margin-top: 0; }
+}
+.manual-player[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .manual-cursor { transition: none; }
+  .manual-cursor.press::after { animation: none; }
+}
+
+/* ---- 画面のまね（iframe の中だけ。html に .manual-copy が付く） ---- */
+.manual-copy { overflow: hidden; scroll-behavior: auto; }
+.manual-copy * { animation: none !important; transition: none !important; caret-color: transparent; }
+.manual-copy dialog[data-modal] {
+  position: fixed; inset: 0; margin: auto; height: fit-content; z-index: 60; box-shadow: 0 0 0 100vmax var(--c-overlay);
+}

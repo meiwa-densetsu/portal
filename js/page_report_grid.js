@@ -737,7 +737,7 @@
       ui.$('admin-bar').hidden = false;
       ui.$('emp-select').focus();
     }));
-    ui.$('how-to').addEventListener('click', ui.drawing(function () { ui.notice('使い方', HOW_TO); }));
+    ui.$('how-to').addEventListener('click', ui.drawing(function () { ui.notice('表の打ち方', HOW_TO); }));
     // 選んだ行が変わったら「◯/◯ を前の日と同じに」の日付を直す（表の部品は選んだことを知らせないので、押した・打った後に見る）
     ['mousedown', 'mouseup', 'keydown'].forEach(function (type) {
       ui.$('grid').addEventListener(type, function () { window.setTimeout(ui.drawing(showTools), 0); });
