@@ -83,7 +83,7 @@
   ['system.ping', 'auth.me', 'auth.names', 'auth.inviteInfo', 'auth.deviceCodeInfo', 'auth.myDeviceCodes', 'auth.admin.status',
     'master.admin.list', 'calendar.admin.list', 'calendar.admin.get', 'calendar.admin.employee',
     'report.period', 'report.admin.legal', 'report.admin.closingList', 'report.admin.closingCheck', 'report.admin.changes', 'report.admin.export',
-    'report.manager.list', 'task.month', 'task.reminders', 'task.recurring.list', 'task.admin.export',
+    'report.manager.list', 'report.manager.day', 'task.month', 'task.reminders', 'task.recurring.list', 'task.admin.export',
     'share.mine', 'share.received', 'share.view'].forEach(function (a) { READ_ONLY[a] = true; });
   // 段階4（計画 stage4-board-plan.md）: 読むだけの処理。board.get は「読んだ」を書くが 1 人 1 行で、何度届いても結果は同じなので入れる
   ['portal.home', 'board.list', 'board.get', 'board.readers', 'board.admin.list', 'links.admin.list', 'form.get', 'form.result', 'form.admin.list',

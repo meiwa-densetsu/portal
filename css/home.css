@@ -68,3 +68,7 @@
 
 .list > li.closing-target { background: var(--c-warn-weak); padding: var(--sp-3); border-radius: var(--radius); }
 .closing-target .item-title:focus { outline: 3px solid var(--c-primary); outline-offset: 0; }
+
+/* 部署の日報の入口: スマホは 1 日分の縦の一覧、パソコンは 1 か月の表（境目は上の 700px と同じ） */
+@media (max-width: 699.98px) { .home-li.only-wide { display: none; } }
+@media (min-width: 700px) { .home-li.only-narrow { display: none; } }

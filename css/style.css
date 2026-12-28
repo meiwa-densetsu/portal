@@ -406,6 +406,23 @@ table.report-grid tr.fill-to td { background: var(--c-primary-weak); }
 .manager-table td.out { color: var(--c-sub); }
 .manager-table td.missing { color: var(--c-warn); font-weight: 700; }
 .manager-table td.over { font-weight: 700; }
+
+/* 部署の今日の日報（1 日分の縦の一覧） */
+.md-nav { display: grid; grid-template-columns: var(--tap) 1fr var(--tap); gap: var(--sp-2); align-items: center; margin: var(--sp-3) 0; }
+.md-nav .btn { padding: 0; min-width: var(--tap); }
+.md-nav .period-label { margin: 0; text-align: center; }
+#groups h3 { font-size: var(--fs-small); color: var(--c-sub); margin: var(--sp-4) 0 var(--sp-1); }
+#groups { margin-bottom: var(--sp-5); }
+.md-list { list-style: none; margin: 0; padding: 0; background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--radius); overflow: hidden; }
+.md-list li + li { border-top: 1px solid var(--c-line); }
+.md-name { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); align-items: baseline; padding: var(--sp-2) var(--sp-3); overflow-wrap: anywhere; }
+.md-work { display: block; min-height: var(--tap); padding: var(--sp-2) var(--sp-3); color: var(--c-text); text-decoration: none; overflow-wrap: anywhere; }
+.md-work:hover { background: var(--c-primary-weak); }
+.md-head { display: flex; flex-wrap: wrap; gap: 0 var(--sp-2); align-items: baseline; }
+.md-min { margin-left: auto; }
+.md-min, .md-time, .md-tag { font-size: var(--fs-small); color: var(--c-sub); white-space: nowrap; }
+.md-shift > span { display: block; }
+.md-shift + .md-shift { margin-top: var(--sp-1); }
 .row-fields { display: grid; grid-template-columns: auto 1fr; gap: var(--sp-2); align-items: center; margin: var(--sp-2) 0; }
 .share-days .day-state { margin-left: var(--sp-2); }
 /* タスクリスト（計画 stage2-tasklist-plan.md 2-8）: 状態は文字の色と文字（✓完了・（取りやめ）・→先送り）の両方で出す */

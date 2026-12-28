@@ -10,7 +10,7 @@
  */
 'use strict';
 
-var VERSION = '38'; // web/js/config.js の APP_VERSION と同じ値（tests/web_static_test.js が確かめる）
+var VERSION = '39'; // web/js/config.js の APP_VERSION と同じ値（tests/web_static_test.js が確かめる）
 var PREFIX = 'portal-v';
 var CACHE = PREFIX + VERSION;
 var PAGE_PATH = /(?:\.html|\/)$/;
@@ -25,31 +25,31 @@ var PRECACHE = [
   './', 'admin_board.html', 'admin_bulk.html', 'admin_calendars.html', 'admin_changes.html', 'admin_closing.html', 'admin_departments.html',
   'admin_devices.html', 'admin_employee_calendar.html', 'admin_employees.html', 'admin_export.html', 'admin_form_edit.html',
   'admin_form_result.html', 'admin_forms.html', 'admin_leave.html', 'admin_leave_start.html', 'admin_legal.html', 'admin_links.html',
-  'admin_pay.html', 'admin_safety.html', 'admin_task_export.html', 'board.html', 'css/home.css?v=38', 'css/hyouka.css?v=38',
-  'css/report.css?v=38', 'css/style.css?v=38', 'css/manual.css?v=38', 'css/tasks.css?v=38', 'devices.html',
-  'form.html', 'gen/calc_calendar.js?v=38', 'gen/calc_form.js?v=38', 'gen/calc_leave.js?v=38', 'gen/calc_pay.js?v=38', 'gen/calc_report.js?v=38',
-  'gen/calc_task.js?v=38', 'gen/calc_worktime.js?v=38', 'home.html', 'hyouka_compare.html', 'hyouka_form.html', 'hyouka_home.html',
+  'admin_pay.html', 'admin_safety.html', 'admin_task_export.html', 'board.html', 'css/home.css?v=39', 'css/hyouka.css?v=39',
+  'css/report.css?v=39', 'css/style.css?v=39', 'css/manual.css?v=39', 'css/tasks.css?v=39', 'devices.html',
+  'form.html', 'gen/calc_calendar.js?v=39', 'gen/calc_form.js?v=39', 'gen/calc_leave.js?v=39', 'gen/calc_pay.js?v=39', 'gen/calc_report.js?v=39',
+  'gen/calc_task.js?v=39', 'gen/calc_worktime.js?v=39', 'home.html', 'hyouka_compare.html', 'hyouka_form.html', 'hyouka_home.html',
   'hyouka_manage.html', 'hyouka_person.html', 'icons/apple-touch-icon.png', 'icons/favicon-32.png', 'icons/icon-192.png', 'icons/icon-512.png',
-  'icons/icon-maskable-512.png', 'img/logo.png', 'index.html', 'invite.html', 'js/api.js?v=38', 'js/boot.js?v=38', 'js/bulk.js?v=38',
-  'js/bulk_book.js?v=38', 'js/calendar_import.js?v=38', 'js/calendar_view.js?v=38', 'js/config.js?v=38', 'js/export_book.js?v=38',
-  'js/export_layout.js?v=38', 'js/form_excel.js?v=38', 'js/grid.js?v=38', 'js/grid_core.js?v=38', 'js/guard.js?v=38', 'js/manual.js?v=38', 'js/hyouka_view.js?v=38',
-  'js/leave_start_book.js?v=38', 'js/leave_start_import.js?v=38', 'js/leave_view.js?v=38', 'js/page_admin_board.js?v=38',
-  'js/page_admin_bulk.js?v=38', 'js/page_admin_calendars.js?v=38', 'js/page_admin_changes.js?v=38', 'js/page_admin_closing.js?v=38',
-  'js/page_admin_departments.js?v=38', 'js/page_admin_devices.js?v=38', 'js/page_admin_employee_calendar.js?v=38', 'js/page_admin_employees.js?v=38',
-  'js/page_admin_export.js?v=38', 'js/page_admin_form_edit.js?v=38', 'js/page_admin_form_result.js?v=38', 'js/page_admin_forms.js?v=38',
-  'js/page_admin_leave.js?v=38', 'js/page_admin_leave_start.js?v=38', 'js/page_admin_legal.js?v=38', 'js/page_admin_links.js?v=38',
-  'js/page_admin_pay.js?v=38', 'js/page_admin_safety.js?v=38', 'js/page_admin_task_export.js?v=38', 'js/page_board.js?v=38',
-  'js/page_devices.js?v=38', 'js/page_form.js?v=38', 'js/page_home.js?v=38', 'js/page_hyouka_compare.js?v=38', 'js/page_hyouka_form.js?v=38',
-  'js/page_hyouka_home.js?v=38', 'js/page_hyouka_manage.js?v=38', 'js/page_hyouka_person.js?v=38', 'js/page_index.js?v=38', 'js/page_invite.js?v=38',
-  'js/page_leave.js?v=38', 'js/page_login.js?v=38', 'js/page_manager.js?v=38', 'js/page_my_numbers.js?v=38', 'js/page_password.js?v=38',
-  'js/page_register.js?v=38', 'js/page_report.js?v=38', 'js/page_report_grid.js?v=38', 'js/page_safety.js?v=38', 'js/page_share.js?v=38',
-  'js/page_share_view.js?v=38', 'js/page_task_recurring.js?v=38', 'js/page_task_requests.js?v=38', 'js/page_tasks.js?v=38', 'js/portal_text.js?v=38',
-  'js/remind.js?v=38', 'js/report.js?v=38', 'js/report_text.js?v=38', 'js/safety_pending.js?v=38', 'js/store.js?v=38', 'js/sw_register.js?v=38',
-  'js/task_dialogs.js?v=38', 'js/task_export_layout.js?v=38', 'js/task_import.js?v=38', 'js/task_item.js?v=38', 'js/task_optimistic.js?v=38',
-  'js/report_days.js?v=38', 'js/task_sheet.js?v=38',
-  'js/task_view.js?v=38', 'js/ui.js?v=38', 'leave.html', 'login.html', 'manager.html', 'manifest.json', 'my_numbers.html', 'password.html',
+  'icons/icon-maskable-512.png', 'img/logo.png', 'index.html', 'invite.html', 'js/api.js?v=39', 'js/boot.js?v=39', 'js/bulk.js?v=39',
+  'js/bulk_book.js?v=39', 'js/calendar_import.js?v=39', 'js/calendar_view.js?v=39', 'js/config.js?v=39', 'js/export_book.js?v=39',
+  'js/export_layout.js?v=39', 'js/form_excel.js?v=39', 'js/grid.js?v=39', 'js/grid_core.js?v=39', 'js/guard.js?v=39', 'js/manual.js?v=39', 'js/hyouka_view.js?v=39',
+  'js/leave_start_book.js?v=39', 'js/leave_start_import.js?v=39', 'js/leave_view.js?v=39', 'js/page_admin_board.js?v=39',
+  'js/page_admin_bulk.js?v=39', 'js/page_admin_calendars.js?v=39', 'js/page_admin_changes.js?v=39', 'js/page_admin_closing.js?v=39',
+  'js/page_admin_departments.js?v=39', 'js/page_admin_devices.js?v=39', 'js/page_admin_employee_calendar.js?v=39', 'js/page_admin_employees.js?v=39',
+  'js/page_admin_export.js?v=39', 'js/page_admin_form_edit.js?v=39', 'js/page_admin_form_result.js?v=39', 'js/page_admin_forms.js?v=39',
+  'js/page_admin_leave.js?v=39', 'js/page_admin_leave_start.js?v=39', 'js/page_admin_legal.js?v=39', 'js/page_admin_links.js?v=39',
+  'js/page_admin_pay.js?v=39', 'js/page_admin_safety.js?v=39', 'js/page_admin_task_export.js?v=39', 'js/page_board.js?v=39',
+  'js/page_devices.js?v=39', 'js/page_form.js?v=39', 'js/page_home.js?v=39', 'js/page_hyouka_compare.js?v=39', 'js/page_hyouka_form.js?v=39',
+  'js/page_hyouka_home.js?v=39', 'js/page_hyouka_manage.js?v=39', 'js/page_hyouka_person.js?v=39', 'js/page_index.js?v=39', 'js/page_invite.js?v=39',
+  'js/page_leave.js?v=39', 'js/page_login.js?v=39', 'js/page_manager.js?v=39', 'js/page_manager_day.js?v=39', 'js/page_my_numbers.js?v=39', 'js/page_password.js?v=39',
+  'js/page_register.js?v=39', 'js/page_report.js?v=39', 'js/page_report_grid.js?v=39', 'js/page_safety.js?v=39', 'js/page_share.js?v=39',
+  'js/page_share_view.js?v=39', 'js/page_task_recurring.js?v=39', 'js/page_task_requests.js?v=39', 'js/page_tasks.js?v=39', 'js/portal_text.js?v=39',
+  'js/remind.js?v=39', 'js/report.js?v=39', 'js/report_text.js?v=39', 'js/safety_pending.js?v=39', 'js/store.js?v=39', 'js/sw_register.js?v=39',
+  'js/task_dialogs.js?v=39', 'js/task_export_layout.js?v=39', 'js/task_import.js?v=39', 'js/task_item.js?v=39', 'js/task_optimistic.js?v=39',
+  'js/report_days.js?v=39', 'js/task_sheet.js?v=39',
+  'js/task_view.js?v=39', 'js/ui.js?v=39', 'leave.html', 'login.html', 'manager.html', 'manager_day.html', 'manifest.json', 'my_numbers.html', 'password.html',
   'register.html', 'report.html', 'report_grid.html', 'safety.html', 'share.html', 'share_view.html', 'task_recurring.html', 'task_requests.html',
-  'tasks.html', 'vendor/exceljs-4.4.0.min.js?v=38'
+  'tasks.html', 'vendor/exceljs-4.4.0.min.js?v=39'
 ];
 
 function noop() {}
